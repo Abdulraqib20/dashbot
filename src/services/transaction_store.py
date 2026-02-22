@@ -1,5 +1,5 @@
 """
-Immutable transaction ledger backed by SQLite.
+Immutable transaction ledger backed by PostgreSQL.
 
 Every VTU purchase (airtime or data) gets a durable record with full state
 transitions: pending → success | failed. This ensures no transaction is lost
@@ -40,29 +40,26 @@ class TransactionStore:
     ) -> Optional[int]:
         """Insert a pending transaction. Returns row ID, or None if duplicate key."""
         try:
-            async with self.db.conn.execute(
-                """
-                INSERT INTO transactions (
-                    idempotency_key, operation, channel, status,
-                    sender_phone, target_phone, network, amount,
-                    plan_code, network_identifier, plan_label,
-                    message_id, request_payload
-                ) VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
+            async with self.db.pool.acquire() as conn:
+                row = await conn.fetchrow(
+                    """
+                    INSERT INTO transactions (
+                        idempotency_key, operation, channel, status,
+                        sender_phone, target_phone, network, amount,
+                        plan_code, network_identifier, plan_label,
+                        message_id, request_payload
+                    ) VALUES ($1, $2, $3, 'pending', $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                    ON CONFLICT (idempotency_key) DO NOTHING
+                    RETURNING id
+                    """,
                     idempotency_key, operation, channel,
                     sender_phone, target_phone, network, amount,
                     plan_code, network_identifier, plan_label,
                     message_id,
                     json.dumps(context, ensure_ascii=True) if context else None,
-                ),
-            ) as cursor:
-                await self.db.conn.commit()
-                return cursor.lastrowid
+                )
+                return row["id"] if row else None
         except Exception as exc:
-            if "UNIQUE constraint" in str(exc):
-                logger.debug("Duplicate idempotency_key: %s", idempotency_key)
-                return None
             logger.error("Failed to record pending transaction: %s", exc, exc_info=True)
             return None
 
@@ -73,25 +70,23 @@ class TransactionStore:
     ) -> None:
         """Mark a transaction as successful and store the provider response."""
         provider_ref = result.get("transaction_id") or result.get("reference")
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(timezone.utc)
         try:
-            await self.db.conn.execute(
-                """
-                UPDATE transactions
-                SET status = 'success',
-                    provider_reference = ?,
-                    response_payload = ?,
-                    completed_at = ?
-                WHERE idempotency_key = ? AND status = 'pending'
-                """,
-                (
+            async with self.db.pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    UPDATE transactions
+                    SET status = 'success',
+                        provider_reference = $1,
+                        response_payload = $2,
+                        completed_at = $3
+                    WHERE idempotency_key = $4 AND status = 'pending'
+                    """,
                     str(provider_ref) if provider_ref else None,
                     json.dumps(result, ensure_ascii=True),
                     now,
                     idempotency_key,
-                ),
-            )
-            await self.db.conn.commit()
+                )
         except Exception as exc:
             logger.error("Failed to record success for %s: %s", idempotency_key, exc, exc_info=True)
 
@@ -101,29 +96,29 @@ class TransactionStore:
         error: str,
     ) -> None:
         """Mark a transaction as failed and store the error message."""
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(timezone.utc)
         try:
-            await self.db.conn.execute(
-                """
-                UPDATE transactions
-                SET status = 'failed',
-                    error_message = ?,
-                    completed_at = ?
-                WHERE idempotency_key = ? AND status = 'pending'
-                """,
-                (error, now, idempotency_key),
-            )
-            await self.db.conn.commit()
+            async with self.db.pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    UPDATE transactions
+                    SET status = 'failed',
+                        error_message = $1,
+                        completed_at = $2
+                    WHERE idempotency_key = $3 AND status = 'pending'
+                    """,
+                    error, now, idempotency_key,
+                )
         except Exception as exc:
             logger.error("Failed to record failure for %s: %s", idempotency_key, exc, exc_info=True)
 
     async def get_by_idempotency_key(self, key: str) -> Optional[dict[str, Any]]:
         """Look up a transaction by its idempotency key."""
         try:
-            async with self.db.conn.execute(
-                "SELECT * FROM transactions WHERE idempotency_key = ?", (key,)
-            ) as cursor:
-                row = await cursor.fetchone()
+            async with self.db.pool.acquire() as conn:
+                row = await conn.fetchrow(
+                    "SELECT * FROM transactions WHERE idempotency_key = $1", key
+                )
                 return dict(row) if row else None
         except Exception as exc:
             logger.error("Failed to look up transaction %s: %s", key, exc, exc_info=True)
@@ -139,23 +134,26 @@ class TransactionStore:
         """Get recent transactions with optional filtering."""
         conditions = []
         params: list[Any] = []
+        idx = 1
 
         if status_filter:
-            conditions.append("status = ?")
+            conditions.append(f"status = ${idx}")
             params.append(status_filter)
+            idx += 1
         if channel_filter:
-            conditions.append("channel = ?")
+            conditions.append(f"channel = ${idx}")
             params.append(channel_filter)
+            idx += 1
 
         where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
         bounded_limit = max(1, min(limit, 500))
 
         try:
-            async with self.db.conn.execute(
-                f"SELECT * FROM transactions {where} ORDER BY created_at DESC LIMIT ? OFFSET ?",
-                (*params, bounded_limit, offset),
-            ) as cursor:
-                rows = await cursor.fetchall()
+            async with self.db.pool.acquire() as conn:
+                rows = await conn.fetch(
+                    f"SELECT * FROM transactions {where} ORDER BY created_at DESC LIMIT ${idx} OFFSET ${idx + 1}",
+                    *params, bounded_limit, offset,
+                )
                 return [dict(r) for r in rows]
         except Exception as exc:
             logger.error("Failed to get recent transactions: %s", exc, exc_info=True)
@@ -165,11 +163,11 @@ class TransactionStore:
         """Get transactions for a specific phone number."""
         bounded_limit = max(1, min(limit, 100))
         try:
-            async with self.db.conn.execute(
-                "SELECT * FROM transactions WHERE target_phone = ? ORDER BY created_at DESC LIMIT ?",
-                (phone, bounded_limit),
-            ) as cursor:
-                rows = await cursor.fetchall()
+            async with self.db.pool.acquire() as conn:
+                rows = await conn.fetch(
+                    "SELECT * FROM transactions WHERE target_phone = $1 ORDER BY created_at DESC LIMIT $2",
+                    phone, bounded_limit,
+                )
                 return [dict(r) for r in rows]
         except Exception as exc:
             logger.error("Failed to get transactions for %s: %s", phone, exc, exc_info=True)
@@ -179,20 +177,19 @@ class TransactionStore:
         """Get aggregate transaction statistics."""
         try:
             stats: dict[str, Any] = {}
-            async with self.db.conn.execute(
-                "SELECT status, COUNT(*) as count FROM transactions GROUP BY status"
-            ) as cursor:
-                rows = await cursor.fetchall()
+            async with self.db.pool.acquire() as conn:
+                rows = await conn.fetch(
+                    "SELECT status, COUNT(*) as count FROM transactions GROUP BY status"
+                )
                 stats["by_status"] = {row["status"]: row["count"] for row in rows}
 
-            async with self.db.conn.execute(
-                "SELECT COUNT(*) as total, COALESCE(SUM(amount), 0) as total_amount "
-                "FROM transactions WHERE status = 'success'"
-            ) as cursor:
-                row = await cursor.fetchone()
+                row = await conn.fetchrow(
+                    "SELECT COUNT(*) as total, COALESCE(SUM(amount), 0) as total_amount "
+                    "FROM transactions WHERE status = 'success'"
+                )
                 if row:
                     stats["successful_count"] = row["total"]
-                    stats["total_amount_spent"] = row["total_amount"]
+                    stats["total_amount_spent"] = float(row["total_amount"])
 
             return stats
         except Exception as exc:

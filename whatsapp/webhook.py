@@ -45,9 +45,9 @@ uvicorn_access_logger = logging.getLogger("uvicorn.access")
 uvicorn_access_logger.addFilter(HealthCheckFilter())
 
 app = FastAPI(
-    title="Birthday Giveaway Bot",
+    title="RaqBlitz",
     version="2.0.0",
-    description="WhatsApp bot for instant birthday airtime/data giveaways via natural language",
+    description="WhatsApp bot for Raqib's March 29th birthday airtime & data giveaway",
 )
 
 whatsapp_client: Optional[WhatsAppClient] = None
@@ -64,74 +64,78 @@ _initialized = False
 
 
 # ── Personality & Response Templates ──────────────────────────────────────────
+# RaqBlitz — Raqib's March 29th birthday giveaway bot.
+# Tone: warm, conversational Nigerian English. Professional but friendly.
+# Emojis: max 1-2 per message, placed meaningfully. Never in error states.
 
 GREETING_RESPONSES = [
-    "Hey there! 🎉🎂 Welcome to the Birthday Giveaway!\n\n"
-    "I'm here to send you FREE airtime or data — it's a birthday treat! 🥳\n\n"
-    "Just tell me what you want, like:\n"
-    '• "Send 200 MTN airtime to 08012345678"\n'
-    '• "1GB Glo data for 07098765432"\n\n'
-    "No sign-up needed. Just ask and receive! 🎁",
+    "Hey! Welcome to *RaqBlitz* \u2014 Raqib's birthday giveaway.\n\n"
+    "March 29th is the big day, and to celebrate, "
+    "I'm giving out free airtime and data to anyone who asks.\n\n"
+    "Just tell me what you need, like:\n"
+    '\u2022 "Send 200 MTN airtime to 08012345678"\n'
+    '\u2022 "1GB Glo data for 07098765432"\n\n'
+    "No sign-up, no strings. It's a birthday thing \U0001f382",
 ]
 
 HELP_TEXT = (
-    "🎂 *Birthday Giveaway Bot — How It Works* 🎁\n\n"
-    "I send FREE airtime and data to any Nigerian phone number!\n\n"
-    "*For Airtime:*\n"
-    '• "Send 100 MTN airtime to 08012345678"\n'
-    '• "200 naira Airtel credit for 07012345678"\n'
-    '• "Recharge 08181234567 with 500 9mobile"\n\n'
-    "*For Data:*\n"
-    '• "1GB MTN data for 08012345678"\n'
-    '• "Send 500MB Glo to 07098765432"\n'
-    '• "2GB Airtel data 08031234567"\n\n'
-    "*Tips:*\n"
-    "• Include the phone number & network\n"
-    "• Airtime: ₦50 – ₦50,000\n"
-    "• Data: any size (500MB, 1GB, 2GB, etc.)\n"
-    "• Just talk naturally — I understand! 😊\n\n"
-    "Happy birthday vibes only! 🎉"
+    "*RaqBlitz \u2014 How It Works*\n\n"
+    "Raqib is celebrating his birthday (March 29th) by sending free "
+    "airtime and data to anyone with a Nigerian number.\n\n"
+    "*Airtime*\n"
+    '\u2022 "Send 100 MTN airtime to 08012345678"\n'
+    '\u2022 "200 naira Airtel credit for 07012345678"\n'
+    '\u2022 "Recharge 08181234567 with 500 9mobile"\n\n'
+    "*Data*\n"
+    '\u2022 "1GB MTN data for 08012345678"\n'
+    '\u2022 "Send 500MB Glo to 07098765432"\n'
+    '\u2022 "2GB Airtel data 08031234567"\n\n'
+    "*Quick tips*\n"
+    "\u2022 Include the phone number and network\n"
+    "\u2022 Airtime: \u20a650 \u2013 \u20a650,000\n"
+    "\u2022 Data: any size (500MB, 1GB, 2GB, etc.)\n"
+    "\u2022 Just type naturally \u2014 I'll figure it out\n"
 )
 
 CONFUSED_RESPONSE = (
-    "Hmm, I'm not sure I understood that 🤔\n\n"
-    "I can send you FREE airtime or data! Just tell me:\n"
-    "• The amount (e.g., 200 naira or 1GB)\n"
-    "• The network (MTN, Glo, Airtel, 9mobile)\n"
-    "• The phone number\n\n"
+    "I didn't quite catch that. No worries though!\n\n"
+    "To get free airtime or data, just tell me:\n"
+    "\u2022 The amount (e.g. 200 naira or 1GB)\n"
+    "\u2022 The network (MTN, Glo, Airtel, 9mobile)\n"
+    "\u2022 The phone number\n\n"
     'Example: "Send 500 MTN airtime to 08012345678"\n\n'
-    'Type "help" for more examples! 🎁'
+    'Type *help* if you need more examples.'
 )
 
 MISSING_PHONE = (
-    "I'd love to help! 😊 But I need the phone number to send to.\n\n"
+    "I'll need the phone number to send to.\n\n"
     "Try again like this:\n"
-    '• "Send {amount} {network} airtime to 08012345678"\n'
-    '• "{data} {network} data for 07098765432"'
+    '\u2022 "Send {amount} {network} airtime to 08012345678"\n'
+    '\u2022 "{data} {network} data for 07098765432"'
 )
 
 MISSING_NETWORK = (
-    "Almost there! 🎯 Which network should I send to?\n\n"
+    "Which network should I send to?\n\n"
     "Options: *MTN*, *Glo*, *Airtel*, or *9mobile*\n\n"
-    "Just resend your request with the network included!"
+    "Just resend your request with the network included."
 )
 
 MISSING_AMOUNT = (
-    "How much airtime would you like? 💰\n\n"
-    "I can send ₦50 to ₦50,000.\n"
-    'Just say something like "200 MTN airtime to 08012345678"!'
+    "How much airtime would you like?\n\n"
+    "I can send anywhere from \u20a650 to \u20a650,000.\n"
+    'Just say something like "200 MTN airtime to 08012345678".'
 )
 
 MISSING_DATA_SIZE = (
-    "What data size would you like? 📱\n\n"
+    "What data size do you need?\n\n"
     "Options like 500MB, 1GB, 2GB, etc.\n"
-    'Just say something like "1GB MTN data for 08012345678"!'
+    'Just say something like "1GB MTN data for 08012345678".'
 )
 
 NON_TEXT_MESSAGE = (
-    "I'm a text-only bot for now! 📝\n\n"
-    "Just type your airtime or data request and I'll handle it instantly.\n"
-    'Example: "Send 100 MTN airtime to 08012345678" 🎁'
+    "I can only read text messages for now.\n\n"
+    "Type your airtime or data request and I'll sort it out.\n"
+    'Example: "Send 100 MTN airtime to 08012345678"'
 )
 
 
@@ -188,7 +192,7 @@ async def startup_event() -> None:
             asyncio.create_task(plans_cache.get_all_plans(force_refresh=True))
 
         _initialized = True
-        logger.info("Birthday Giveaway Bot v2.0 initialized 🎂")
+        logger.info("RaqBlitz v2.0 initialized")
 
 
 @app.on_event("shutdown")
@@ -208,7 +212,7 @@ async def shutdown_event() -> None:
 @app.get("/")
 async def root() -> dict:
     return {
-        "service": "Birthday Giveaway Bot",
+        "service": "RaqBlitz",
         "status": "running",
         "version": "2.0.0",
         "features": ["llm_intent_classification", "airtime", "data", "plan_cache"],
@@ -293,15 +297,19 @@ async def process_incoming_message(message: dict[str, Any]) -> None:
             await whatsapp_client.mark_message_as_read(message_id)
 
     if message_type != "text":
+        logger.info("\u2709\ufe0f  USER [%s]: <%s message>", wa_phone, message_type)
         await whatsapp_client.send_text_message(wa_phone, NON_TEXT_MESSAGE)
+        logger.info("\U0001f916 BOT  \u2192 [%s]: %s", wa_phone, NON_TEXT_MESSAGE[:120])
         return
 
     text = str((message.get("text") or {}).get("body", "")).strip()
     if not text:
         return
 
+    logger.info("\u2709\ufe0f  USER [%s]: %s", wa_phone, text[:200])
     response = await handle_message(sender_phone=wa_phone, text=text, message_id=message_id)
     await whatsapp_client.send_text_message(wa_phone, response)
+    logger.info("\U0001f916 BOT  \u2192 [%s]: %s", wa_phone, response[:200])
 
 
 async def handle_message(sender_phone: str, text: str, message_id: Optional[str] = None) -> str:
@@ -336,14 +344,14 @@ async def handle_airtime_purchase(
     sender_phone: str, parsed: ParsedIntent, message_id: Optional[str] = None
 ) -> str:
     if not peyflex_service:
-        return "Airtime service is temporarily unavailable 😔 Please try again shortly."
+        return "Airtime service is temporarily unavailable. Please try again shortly."
 
     if parsed.amount is None:
         return MISSING_AMOUNT
 
     amount = parsed.amount
     if amount < 50 or amount > 50000:
-        return "Airtime amount must be between ₦50 and ₦50,000 💰"
+        return "Airtime amount must be between \u20a650 and \u20a650,000."
 
     phone = parsed.phone or sender_phone
     phone = normalize_phone_number(phone)
@@ -391,36 +399,36 @@ async def handle_airtime_purchase(
 
         if from_cache:
             return (
-                f"✅ This airtime was already sent!\n\n"
+                f"This airtime was already sent!\n\n"
                 f"Network: {network.upper()}\n"
                 f"Phone: {phone}\n"
-                f"Amount: ₦{amount:,.0f}\n"
+                f"Amount: \u20a6{amount:,.0f}\n"
                 f"Ref: {tx_ref}"
             )
 
         return (
-            f"🎉 Airtime Sent Successfully! 🎂\n\n"
+            f"Done! Airtime sent successfully \U0001f389\n\n"
             f"Network: {network.upper()}\n"
             f"Phone: {phone}\n"
-            f"Amount: ₦{amount:,.0f}\n"
+            f"Amount: \u20a6{amount:,.0f}\n"
             f"Ref: {tx_ref}\n\n"
-            f"Enjoy your birthday gift! 🎁"
+            f"Happy birthday from Raqib!"
         )
 
     except DuplicateInProgressError:
-        return "⏳ Your airtime request is already being processed! Hang tight."
+        return "Your airtime request is already being processed. Hang tight."
     except PeyflexAPIException as exc:
-        return f"😔 Airtime request failed: {exc}"
+        return f"Airtime request failed: {exc}"
     except Exception:
         logger.exception("Unexpected airtime execution error")
-        return "Something went wrong 😔 Please try again in a moment."
+        return "Something went wrong. Please try again in a moment."
 
 
 async def handle_data_purchase(
     sender_phone: str, parsed: ParsedIntent, message_id: Optional[str] = None
 ) -> str:
     if not peyflex_service or not plans_cache:
-        return "Data service is temporarily unavailable 😔 Please try again shortly."
+        return "Data service is temporarily unavailable. Please try again shortly."
 
     if parsed.data_size_mb is None:
         return MISSING_DATA_SIZE
@@ -451,7 +459,7 @@ async def handle_data_purchase(
 
     selected = select_best_plan(plans, target_mb)
     if not selected:
-        return f"No data plan available for {network.upper()} right now 😔 Please try again."
+        return f"No data plan available for {network.upper()} right now. Please try again."
 
     try:
         payload_signature = {
@@ -492,43 +500,43 @@ async def handle_data_purchase(
 
         if from_cache:
             return (
-                f"✅ This data was already sent!\n\n"
+                f"This data was already sent!\n\n"
                 f"Network: {network.upper()}\n"
                 f"Phone: {phone}\n"
                 f"Plan: {selected.label}\n"
-                f"Cost: ₦{selected.amount:,.0f}\n"
+                f"Cost: \u20a6{selected.amount:,.0f}\n"
                 f"Ref: {tx_ref}"
             )
 
         return (
-            f"🎉 Data Sent Successfully! 🎂\n\n"
+            f"Done! Data sent successfully \U0001f389\n\n"
             f"Network: {network.upper()}\n"
             f"Phone: {phone}\n"
             f"Plan: {selected.label}\n"
-            f"Cost: ₦{selected.amount:,.0f}\n"
+            f"Cost: \u20a6{selected.amount:,.0f}\n"
             f"Ref: {tx_ref}\n\n"
-            f"Enjoy your birthday gift! 🎁"
+            f"Happy birthday from Raqib!"
         )
 
     except DuplicateInProgressError:
-        return "⏳ Your data request is already being processed! Hang tight."
+        return "Your data request is already being processed. Hang tight."
     except PeyflexAPIException as exc:
-        return f"😔 Data request failed: {exc}"
+        return f"Data request failed: {exc}"
     except Exception:
         logger.exception("Unexpected data execution error")
-        return "Something went wrong 😔 Please try again in a moment."
+        return "Something went wrong. Please try again in a moment."
 
 
 async def handle_balance_check() -> str:
     if not peyflex_service:
-        return "Balance check unavailable right now 😔"
+        return "Balance check unavailable right now."
     try:
         info = await peyflex_service.get_balance()
         balance = info.get("balance", 0)
-        return f"💰 Giveaway Balance: ₦{balance:,.2f}\n\nStill plenty of birthday gifts to share! 🎁"
+        return f"RaqBlitz Giveaway Balance: \u20a6{balance:,.2f}"
     except Exception:
         logger.exception("Balance check failed")
-        return "Couldn't check balance right now 😔 Try again shortly."
+        return "Couldn't check balance right now. Try again shortly."
 
 
 def select_best_plan(plans: list[DataPlan], target_mb: int) -> Optional[DataPlan]:

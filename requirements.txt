@@ -5,6 +5,6 @@ pydantic
 redis
 httpx
 groq
-aiosqlite
+asyncpg
 pytest
 pytest-asyncio
