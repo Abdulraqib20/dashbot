@@ -1,0 +1,92 @@
+# app-deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: finclusion-app
+  namespace: finclusion-ai
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: finclusion-app
+  template:
+    metadata:
+      labels:
+        app: finclusion-app
+    spec:
+      # ClusterFirst allows internal service DNS (redis-service, etc.)
+      dnsPolicy: ClusterFirst
+      containers:
+
+
+      - name: app
+        image: harbor.decjobboard.online/finclusion/finclusion-app:1.0.75
+        imagePullPolicy: Always  # Change to Always if using registry
+        ports:
+        - containerPort: 8000
+        envFrom:
+        - configMapRef:
+            name: finclusion-config
+        - secretRef:
+            name: finclusion-secrets
+        volumeMounts:
+        - name: data
+          mountPath: /app/data
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "500m"
+          limits:
+            memory: "2Gi"
+            cpu: "2000m"
+        livenessProbe:
+          httpGet:
+            path: /health  # Add health endpoint to your app
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 10
+          periodSeconds: 5
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: app-data-pvc
+      imagePullSecrets:
+      - name: harbor-registry-secret
+
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: finclusion-app-service
+  namespace: finclusion-ai
+spec:
+  selector:
+    app: finclusion-app
+  sessionAffinity: ClientIP  # ← ADDED: Maintains user session on same pod
+  sessionAffinityConfig:
+    clientIP:
+      timeoutSeconds: 3600
+  ports:
+  - port: 8000
+    targetPort: 8000
+  type: ClusterIP
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: app-data-pvc
+  namespace: finclusion-ai
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: local-path # If multiple pods need to share data
+  resources:
+    requests:
+      storage: 20Gi

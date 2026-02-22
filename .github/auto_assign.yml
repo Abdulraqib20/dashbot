@@ -1,0 +1,10 @@
+addReviewers: true
+addAssignees: false
+
+reviewers:
+  - Abdulraqib20
+  - Varsilias
+  - JoyIbe
+  - Chideraozigbo
+
+numberOfReviewers: 2

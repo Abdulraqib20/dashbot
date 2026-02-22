@@ -1,0 +1,109 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.pyc
+
+# Build artifacts
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Virtual environments
+venv/
+ENV/
+env/
+.venv
+env.bak/
+venv.bak/
+
+# IDE and editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.project
+.pydevproject
+.settings/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Git
+.git/
+.gitignore
+.gitattributes
+.github/
+
+# Documentation (only exclude these specific files)
+LICENSE
+README.md
+PAYSTACK-FLOW-EXPLAINED.txt
+VIRTUAL-ACCOUNT-DIAGRAM.txt
+archived/
+
+# Testing artifacts (keep test files, exclude test outputs)
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.hypothesis/
+*.coverage.*
+
+# Data files that shouldn't be in image
+data/
+*.csv
+*.db
+*.sqlite
+dump.rdb
+
+# Logs
+logs/
+*.log
+*.log.*
+
+# Environment files (CRITICAL - never include)
+.env*
+*.env
+
+# Docker files
+Dockerfile*
+docker-compose*.yml
+.dockerignore
+cloudbuild*.yaml
+
+# CI/CD
+.github/
+.gitlab-ci.yml
+
+# Deployment scripts (exclude these specific ones)
+deploy*.sh
+build*.sh
+configure-secrets.sh
+
+# Misc
+*.bak
+*.tmp
+*.old
+.cache/
+*.pid
+*.seed
+*.lock

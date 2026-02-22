@@ -1,0 +1,96 @@
+from contextlib import suppress
+from datetime import datetime
+import logging
+
+from dotenv import load_dotenv
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+load_dotenv()
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+app = FastAPI(title="Birthday Giveaway API", version="1.0.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+vtuAvailable = False
+whatsappAvailable = False
+whatsappStartup = None
+whatsappShutdown = None
+
+try:
+    from flask_app.vtu_routes import router as vtuRouter
+
+    app.include_router(vtuRouter)
+    vtuAvailable = True
+    logger.info("VTU endpoints registered at /api/v1/vtu")
+except Exception as exc:
+    logger.error("Failed to register VTU endpoints: %s", exc)
+
+try:
+    from whatsapp.webhook import app as whatsappApp
+    from whatsapp.webhook import startup_event as whatsappStartup
+    from whatsapp.webhook import shutdown_event as whatsappShutdown
+
+    app.mount("/webhook", whatsappApp)
+    whatsappAvailable = True
+    logger.info("WhatsApp webhook mounted at /webhook/whatsapp")
+except Exception as exc:
+    logger.error("Failed to mount WhatsApp webhook app: %s", exc)
+
+
+@app.on_event("startup")
+async def startup_event() -> None:
+    if whatsappStartup:
+        try:
+            await whatsappStartup()
+            logger.info("WhatsApp webhook services initialized")
+        except Exception as exc:
+            logger.error("WhatsApp webhook startup failed: %s", exc, exc_info=True)
+            raise
+
+
+@app.on_event("shutdown")
+async def shutdown_event() -> None:
+    if whatsappShutdown:
+        with suppress(Exception):
+            await whatsappShutdown()
+
+
+@app.get("/")
+async def root() -> dict:
+    return {
+        "service": "Birthday Giveaway API",
+        "status": "running",
+        "timestamp": datetime.utcnow().isoformat(),
+        "components": {
+            "vtu_api": "available" if vtuAvailable else "unavailable",
+            "whatsapp_webhook": "available" if whatsappAvailable else "unavailable",
+        },
+    }
+
+
+@app.get("/health")
+async def health() -> dict:
+    healthy = vtuAvailable and whatsappAvailable
+    return {
+        "status": "healthy" if healthy else "degraded",
+        "timestamp": datetime.utcnow().isoformat(),
+        "checks": {
+            "vtu_router": vtuAvailable,
+            "whatsapp_router": whatsappAvailable,
+        },
+    }
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run("flask_app.app:app", host="0.0.0.0", port=8000, reload=True)
