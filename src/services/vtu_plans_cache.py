@@ -70,20 +70,20 @@ class VTUPlansCache:
         '0908': '9mobile',
     }
 
-    # Network identifier mapping for Peyflex API (verified against actual API)
+    # Network identifier mapping for Peyflex API (verified against live API 2026-02-15)
     NETWORK_IDENTIFIERS = {
         'mtn': ['mtn_gifting_data', 'mtn_data_share'],
         'glo': ['glo_data'],
-        'airtel': ['airtel_data'],
-        '9mobile': ['9mobile_gifting']
+        'airtel': ['airtel_data', 'airtel_gifting'],
+        '9mobile': ['9mobile_data', '9mobile_gifting']
     }
 
-    # Primary network identifier (most commonly used)
+    # Primary network identifier (cheapest/most common category)
     PRIMARY_NETWORK_IDENTIFIER = {
         'mtn': 'mtn_gifting_data',
         'glo': 'glo_data',
         'airtel': 'airtel_data',
-        '9mobile': '9mobile_gifting'
+        '9mobile': '9mobile_data'
     }
 
 
