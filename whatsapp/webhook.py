@@ -176,7 +176,7 @@ NON_TEXT_MESSAGE = (
 VTU_ERROR_RESPONSES = [
     "Ahh something went wrong on our end \U0001f605\nTry again in a small bit!",
     "E no work this time o \U0001f62c\nGive it another shot in a moment!",
-    "Omo the network wahala'd us \U0001f611\nTry again shortly, we go sort it!",
+    "Omo the network wahala'd us \U0001f611\nTry again shortly, we go sort am!",
 ]
 
 
@@ -743,8 +743,8 @@ async def handle_airtime_purchase(
     max_gift = await config_store.get_max_gift_amount()
     if amount > max_gift:
         greedy_responses = [
-            f"Omo you wan collect ₦{amount:,.0f}? 😂 Na birthday gift not salary o! Max is ₦{max_gift:,.0f} abeg pick small 🤲",
-            f"₦{amount:,.0f}?! Who send you message?? 😭 Na ₦{max_gift:,.0f} max, no dey greedy o!",
+            # f"Omo you wan collect ₦{amount:,.0f}? 😂 Na birthday gift not salary o! Max is ₦{max_gift:,.0f} abeg pick small 🤲",
+            f"₦{amount:,.0f}?! Who send you message?? 😭 Na ₦{max_gift:,.0f} max, manage am!",
             f"Chai! ₦{amount:,.0f} ke? You think say Raqib dey print money? 🖨️💀 ₦{max_gift:,.0f} max jor!",
             f"Lmaooo ₦{amount:,.0f}! You sure say na airtime you want, not rent money? 🏠😂 ₦{max_gift:,.0f} max!",
             f"Haba! ₦{amount:,.0f}?? The audacity! 😤😂 ₦{max_gift:,.0f} max per person, manage am!",
@@ -920,11 +920,11 @@ async def handle_data_purchase(
     max_gift = await config_store.get_max_gift_amount()
     if selected.amount > max_gift:
         greedy_responses = [
-            f"😂😂 You want {selected.data_amount_display} for ₦{selected.amount:,.0f}?! This is a GIFT not a data shop o! Max is ₦{max_gift:,.0f} — pick something smaller!",
+            f"😂😂 You want {selected.data_amount_display} for ₦{selected.amount:,.0f}?! Oga na gift be this no be data shop o! Max is ₦{max_gift:,.0f} — pick something smaller!",
             f"Ehn ehn! {selected.data_amount_display} at ₦{selected.amount:,.0f}? Who's the birthday boy here, you or Raqib? 😤😂 ₦{max_gift:,.0f} max!",
-            f"Lol {selected.data_amount_display}?? ₦{selected.amount:,.0f}?! You dey crase 🤣 This is birthday gift not Christmas bonus! Max ₦{max_gift:,.0f} abeg!",
+            f"Lol {selected.data_amount_display}?? ₦{selected.amount:,.0f}?! You dey crase sha 🤣 This is a birthday gift not Christmas bonus! Max na ₦{max_gift:,.0f} abeg!",
             f"Na wa for you o! {selected.data_amount_display} (₦{selected.amount:,.0f}) 💀 You want download the whole internet? ₦{max_gift:,.0f} max jare!",
-            f"{selected.data_amount_display} for free?? 😭😭 Your audacity > your data needs! ₦{max_gift:,.0f} max, go pick small!",
+            f"{selected.data_amount_display} for free?? 😭😭 Your audacity > your data needs! ₦{max_gift:,.0f} max, try again!",
         ]
         return random.choice(greedy_responses)
 
