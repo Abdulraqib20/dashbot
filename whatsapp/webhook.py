@@ -143,11 +143,8 @@ BUDGET_EXHAUSTED = (
 )
 
 CONFUSED_RESPONSE = (
-    "I no understand that one o \U0001f914\n\n"
-    "Send Raqib a *birthday wish* to unlock free airtime/data.\n"
-    "Or if you don qualify, just say what you need like:\n"
-    '"Send 200 MTN airtime to 08012345678"\n\n'
-    "Type *help* if you're lost."
+    "I no understand that one o \U0001f914\n"
+    "Type *help* to see how it works!"
 )
 
 MISSING_PHONE = (
@@ -686,24 +683,16 @@ async def handle_airtime_purchase(
 
         if from_cache:
             return (
-                f"This airtime was already sent! \u2705\n\n"
-                f"\u2022 Network: {network.upper()}\n"
-                f"\u2022 Phone: {phone}\n"
-                f"\u2022 Amount: \u20a6{amount:,.0f}\n"
-                f"\u2022 Ref: {tx_ref}"
+                f"This airtime was already sent! \u2705\n"
+                f"\u20a6{amount:,.0f} {network.upper()} to {phone}"
             )
 
         # Mark gift as claimed
         await user_store.claim_gift(user_id)
 
         return (
-            f"Boom! Airtime sent! \U0001f389\U0001f389\n\n"
-            f"\u2022 Network: {network.upper()}\n"
-            f"\u2022 Phone: {phone}\n"
-            f"\u2022 Amount: \u20a6{amount:,.0f}\n"
-            f"\u2022 Ref: {tx_ref}\n\n"
-            f"That's your birthday gift from Raqib \u2014 enjoy! \U0001f382\n"
-            f"Spread the word so others can get theirs too!"
+            f"\u20a6{amount:,.0f} {network.upper()} airtime sent to {phone}! \U0001f389\n\n"
+            f"Happy birthday from Raqib! \U0001f382 Tell your friends to come get theirs too!"
         )
 
     except DuplicateInProgressError:
@@ -818,26 +807,16 @@ async def handle_data_purchase(
 
         if from_cache:
             return (
-                f"This data was already sent! \u2705\n\n"
-                f"\u2022 Network: {network.upper()}\n"
-                f"\u2022 Phone: {phone}\n"
-                f"\u2022 Plan: {selected.label}\n"
-                f"\u2022 Cost: \u20a6{selected.amount:,.0f}\n"
-                f"\u2022 Ref: {tx_ref}"
+                f"This data was already sent! \u2705\n"
+                f"{selected.label} {network.upper()} to {phone}"
             )
 
         # Mark gift as claimed
         await user_store.claim_gift(user_id)
 
         return (
-            f"Boom! Data sent! \U0001f389\U0001f389\n\n"
-            f"\u2022 Network: {network.upper()}\n"
-            f"\u2022 Phone: {phone}\n"
-            f"\u2022 Plan: {selected.label}\n"
-            f"\u2022 Cost: \u20a6{selected.amount:,.0f}\n"
-            f"\u2022 Ref: {tx_ref}\n\n"
-            f"That's your birthday gift from Raqib \u2014 enjoy! \U0001f382\n"
-            f"Spread the word so others can get theirs too!"
+            f"{selected.label} {network.upper()} data sent to {phone}! \U0001f389\n\n"
+            f"Happy birthday from Raqib! \U0001f382 Tell your friends to come get theirs too!"
         )
 
     except DuplicateInProgressError:

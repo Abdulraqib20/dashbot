@@ -213,7 +213,7 @@ class IntentClassifier:
         if self._client is None:
             if not self.api_key:
                 raise RuntimeError("GROQ_API_KEY not set — LLM intent classification unavailable")
-            self._client = AsyncGroq(api_key=self.api_key)
+            self._client = AsyncGroq(api_key=self.api_key, timeout=20.0)
         return self._client
 
     # ── Intent Classification ────────────────────────────────────────────────
