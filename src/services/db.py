@@ -91,6 +91,40 @@ CREATE TABLE IF NOT EXISTS giveaway_config (
 );
 
 INSERT INTO giveaway_config (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+
+-- ── Conversation Sessions ────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS conversation_sessions (
+    id              SERIAL PRIMARY KEY,
+    user_id         INTEGER REFERENCES users(id),
+    wa_phone        TEXT NOT NULL,
+    started_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_message_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    message_count   INTEGER NOT NULL DEFAULT 0,
+    is_active       BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_wa_phone ON conversation_sessions(wa_phone);
+CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON conversation_sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_last_message ON conversation_sessions(last_message_at);
+
+-- ── Messages ─────────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS messages (
+    id              SERIAL PRIMARY KEY,
+    session_id      INTEGER NOT NULL REFERENCES conversation_sessions(id),
+    user_id         INTEGER REFERENCES users(id),
+    wa_phone        TEXT NOT NULL,
+    wa_message_id   TEXT,
+    direction       TEXT NOT NULL CHECK (direction IN ('inbound', 'outbound')),
+    message_type    TEXT NOT NULL DEFAULT 'text',
+    content         TEXT,
+    intent          TEXT,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_messages_session_id ON messages(session_id);
+CREATE INDEX IF NOT EXISTS idx_messages_wa_phone ON messages(wa_phone);
+CREATE INDEX IF NOT EXISTS idx_messages_created_at ON messages(created_at);
+CREATE INDEX IF NOT EXISTS idx_messages_direction ON messages(direction);
 """
 
 # Migrations for existing databases that already have the old transactions table.

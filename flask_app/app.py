@@ -51,6 +51,20 @@ except Exception as exc:
     logger.error("Failed to register VTU endpoints: %s", exc)
 
 try:
+    from flask_app.conversation_routes import (
+        router as conversationRouter,
+        set_shared_db as setConversationDb,
+        close_db as closeConversationDb,
+    )
+
+    app.include_router(conversationRouter)
+    logger.info("Conversation endpoints registered at /api/v1/conversations")
+except Exception as exc:
+    setConversationDb = None
+    closeConversationDb = None
+    logger.error("Failed to register Conversation endpoints: %s", exc)
+
+try:
     from whatsapp.webhook import app as whatsappApp
     from whatsapp.webhook import startup_event as whatsappStartup
     from whatsapp.webhook import shutdown_event as whatsappShutdown
@@ -67,6 +81,11 @@ async def startup_event() -> None:
         try:
             await whatsappStartup()
             logger.info("WhatsApp webhook services initialized")
+            if setConversationDb:
+                from whatsapp.webhook import db as webhookDb
+                if webhookDb:
+                    setConversationDb(webhookDb)
+                    logger.info("Conversation routes sharing webhook DB pool")
         except Exception as exc:
             logger.error("WhatsApp webhook startup failed: %s", exc, exc_info=True)
             raise
@@ -77,6 +96,9 @@ async def shutdown_event() -> None:
     if whatsappShutdown:
         with suppress(Exception):
             await whatsappShutdown()
+    if closeConversationDb:
+        with suppress(Exception):
+            await closeConversationDb()
 
 
 @app.get("/")

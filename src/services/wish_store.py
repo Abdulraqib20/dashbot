@@ -91,6 +91,24 @@ class WishStore:
             logger.error("Failed to count wishes for user %s: %s", user_id, exc, exc_info=True)
             return 0
 
+    async def delete_wishes(self, user_id: int) -> int:
+        """Delete all birthday wish attempts for a user (for testing).
+
+        Returns the number of deleted rows.
+        """
+        try:
+            async with self.db.pool.acquire() as conn:
+                result = await conn.execute(
+                    "DELETE FROM birthday_wishes WHERE user_id = $1",
+                    user_id,
+                )
+                count = int(result.split()[-1])
+                logger.info("Deleted %d wishes for user %s", count, user_id)
+                return count
+        except Exception as exc:
+            logger.error("Failed to delete wishes for user %s: %s", user_id, exc, exc_info=True)
+            return 0
+
     async def get_stats(self) -> dict[str, Any]:
         """Aggregate wish statistics."""
         try:

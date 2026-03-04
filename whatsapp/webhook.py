@@ -19,6 +19,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from src.services.db import Database
 from src.services.giveaway_config_store import GiveawayConfigStore
 from src.services.intent_classifier import IntentClassifier, ParsedIntent
+from src.services.message_store import MessageStore
 from src.services.user_store import UserStore
 from src.services.wish_store import WishStore
 from src.services.vtpass_vtu_service import (
@@ -64,7 +65,7 @@ uvicorn_access_logger = logging.getLogger("uvicorn.access")
 uvicorn_access_logger.addFilter(HealthCheckFilter())
 
 app = FastAPI(
-    title="RaqBlitz",
+    title="DashBot",
     version="3.0.0",
     description="WhatsApp bot for Raqib's March 29th birthday airtime & data giveaway",
 )
@@ -82,6 +83,7 @@ transaction_store: Optional[TransactionStore] = None
 user_store: Optional[UserStore] = None
 wish_store: Optional[WishStore] = None
 config_store: Optional[GiveawayConfigStore] = None
+message_store: Optional[MessageStore] = None
 
 _startup_lock = asyncio.Lock()
 _initialized = False
@@ -92,18 +94,18 @@ _initialized = False
 # Think: that one friend who talks fast and keeps it real.
 
 GREETING_NEW_USER = (
-    "Yooo welcome to *RaqBlitz*! \U0001f389\n\n"
+    "Yooo welcome to *DashBot*! \U0001f389\n\n"
     "My guy *Raqib* turns a year older *March 29th* and he's giving away "
     "free airtime & data to celebrate.\n\n"
-    "Just send him a *birthday wish* and you unlock a free gift (up to \u20a6500).\n\n"
+    "Just send him a *birthday wish* and you unlock a free gift!\n\n"
     "Drop that wish! \U0001f382"
 )
 
 GREETING_QUALIFIED = (
     "Yoo you're back! \U0001f525\n\n"
     "Your wish already landed. Now tell me what you want, "
-    "airtime or data, up to \u20a6500, any Nigerian number.\n\n"
-    'E.g. "Send 200 MTN airtime to 08012345678"'
+    "airtime or data, any Nigerian number.\n\n"
+    "Just tell me the amount, network, and phone number!"
 )
 
 GREETING_GIFT_CLAIMED = (
@@ -113,12 +115,10 @@ GREETING_GIFT_CLAIMED = (
 )
 
 HELP_TEXT = (
-    "*RaqBlitz* \U0001f389\n\n"
+    "*DashBot* \U0001f389\n\n"
     "*Step 1:* Send Raqib a birthday wish (prayer, shoutout, poem, anything)\n"
-    "*Step 2:* Once accepted, request your gift:\n"
-    '"Send 200 MTN airtime to 08012345678"\n'
-    '"1GB Glo data for 07098765432"\n\n'
-    "One gift per person, up to \u20a6500, any network. Just type naturally!"
+    "*Step 2:* Once accepted, request your gift!\n\n"
+    "Airtime or data, any network, any Nigerian number. Just type naturally!"
 )
 
 WISH_PROMPT_FOR_UNQUALIFIED = (
@@ -158,13 +158,13 @@ MISSING_NETWORK = (
 )
 
 MISSING_AMOUNT = (
-    "How much airtime? \u20a650 to \u20a6500.\n"
+    "How much airtime do you need?\n"
     'E.g. "200 MTN airtime to 08012345678"'
 )
 
 MISSING_DATA_SIZE = (
-    "What size data? Pick from the available plans!\n"
-    'E.g. "1GB MTN data for 08012345678"'
+    "What size data do you need?\n"
+    "Tell me the size and network!"
 )
 
 NON_TEXT_MESSAGE = (
@@ -186,7 +186,7 @@ VTU_ERROR_RESPONSES = [
 async def startup_event() -> None:
     global whatsapp_client, redis_client, vtu_service, plans_cache
     global transaction_guard, intent_classifier, db, transaction_store
-    global user_store, wish_store, config_store, _initialized
+    global user_store, wish_store, config_store, message_store, _initialized
 
     async with _startup_lock:
         if _initialized:
@@ -223,6 +223,7 @@ async def startup_event() -> None:
         user_store = UserStore(db)
         wish_store = WishStore(db)
         config_store = GiveawayConfigStore(db)
+        message_store = MessageStore(db)
 
         vtu_service = VTPassVTUService()
         plans_cache = VTUPlansCache(redis_client=redis_client, vtu_service=vtu_service)
@@ -237,7 +238,7 @@ async def startup_event() -> None:
             asyncio.create_task(plans_cache.get_all_plans(force_refresh=True))
 
         _initialized = True
-        logger.info("RaqBlitz v3.0 initialized")
+        logger.info("DashBot v3.0 initialized")
 
 
 @app.on_event("shutdown")
@@ -257,7 +258,7 @@ async def shutdown_event() -> None:
 @app.get("/")
 async def root() -> dict:
     return {
-        "service": "RaqBlitz",
+        "service": "DashBot",
         "status": "running",
         "version": "3.0.0",
         "features": [
@@ -361,9 +362,27 @@ async def process_incoming_message(message: dict[str, Any]) -> None:
         with suppress(Exception):
             await whatsapp_client.mark_message_as_read(message_id)
 
+    # Resolve conversation session for persistent tracking
+    session = None
+    if message_store:
+        with suppress(Exception):
+            session = await message_store.get_or_create_session(wa_phone)
+
     if message_type != "text":
         logger.info("\u2709\ufe0f  USER [%s]: <%s message>", wa_phone, message_type)
+        if session and message_store:
+            with suppress(Exception):
+                await message_store.record_inbound(
+                    session_id=session["id"], wa_phone=wa_phone,
+                    wa_message_id=message_id, message_type=message_type,
+                )
         await whatsapp_client.send_text_message(wa_phone, NON_TEXT_MESSAGE)
+        if session and message_store:
+            with suppress(Exception):
+                await message_store.record_outbound(
+                    session_id=session["id"], wa_phone=wa_phone,
+                    content=NON_TEXT_MESSAGE,
+                )
         return
 
     text = str((message.get("text") or {}).get("body", "")).strip()
@@ -375,12 +394,31 @@ async def process_incoming_message(message: dict[str, Any]) -> None:
     # Load recent conversation context for this user
     convo_history = await _get_convo_context(wa_phone)
 
+    metadata: dict[str, Any] = {}
     response = await handle_message(
         sender_phone=wa_phone, text=text, message_id=message_id,
         display_name=display_name, convo_history=convo_history,
+        metadata=metadata,
     )
     await whatsapp_client.send_text_message(wa_phone, response)
     logger.info("\U0001f916 BOT  -> [%s]: %s", wa_phone, response[:200])
+
+    if session and message_store:
+        user_id = metadata.get("user_id")
+        intent = metadata.get("intent")
+        with suppress(Exception):
+            await message_store.update_session_user(session["id"], user_id)
+        with suppress(Exception):
+            await message_store.record_inbound(
+                session_id=session["id"], wa_phone=wa_phone,
+                content=text, wa_message_id=message_id,
+                user_id=user_id, intent=intent,
+            )
+        with suppress(Exception):
+            await message_store.record_outbound(
+                session_id=session["id"], wa_phone=wa_phone,
+                content=response[:4000], user_id=user_id,
+            )
 
     # Save this exchange for context on next message
     await _save_convo_context(wa_phone, text, response[:200])
@@ -408,6 +446,20 @@ OFF_TOPIC_RESPONSES = [
     "Drop a wish for Raqib and let's go!",
     "That's above my pay grade fam \U0001f602\n"
     "I just give out free airtime/data for Raqib's birthday. Wish him happy birthday to start!",
+]
+
+# Sarcastic responses when someone insults or disrespects Raqib
+RAQIB_DEFENSE_RESPONSES = [
+    "Omo watch your mouth o! \U0001f624 Raqib is out here giving FREE airtime on his birthday "
+    "and you're here catching feelings? Show some respect abeg! \U0001f389",
+    "Hol' up \u270b You're really disrespecting the guy who's literally giving away free "
+    "airtime/data?? On HIS birthday?? The audacity \U0001f480\U0001f602",
+    "Ahn ahn! Na the person wey dey dash free credit you dey abuse? \U0001f62d "
+    "You no real oo. Apologize and send him a birthday wish joor!\U0001f382",
+    "Bros calm down na \U0001f602 Raqib is literally spending his own money to give you "
+    "FREE stuff and this is how you thank him? Drop a wish and be nice! \U0001f381",
+    "You're insulting the birthday boy?? The one giving you FREE airtime?? \U0001f624\U0001f602 "
+    "Try again with a birthday wish and maybe he'll forgive you!",
 ]
 
 
@@ -451,6 +503,7 @@ async def handle_message(
     message_id: Optional[str] = None,
     display_name: Optional[str] = None,
     convo_history: Optional[list[dict[str, str]]] = None,
+    metadata: Optional[dict] = None,
 ) -> str:
     """Main message router -- implements the wish-first giveaway flow."""
     if not intent_classifier or not user_store or not config_store:
@@ -459,16 +512,58 @@ async def handle_message(
     # 1. Get or create user (save display name from WhatsApp profile)
     user = await user_store.get_or_create(sender_phone, display_name=display_name)
     user_id: int = user["id"]
+    if metadata is not None:
+        metadata["user_id"] = user_id
     is_qualified: bool = user["is_qualified"]
     gift_claimed: bool = user["gift_claimed"]
     is_admin: bool = user.get("is_admin", False)
     name: Optional[str] = user.get("display_name") or display_name
+
+    # ── Admin slash commands (before intent classification) ──
+    text_stripped = text.strip().lower()
+
+    if text_stripped == "/delete_user" and is_admin:
+        try:
+            # 1. Reset user flags (qualified, gift claimed)
+            await user_store.reset_user(user_id)
+
+            # 2. Delete birthday wishes
+            deleted_wishes = 0
+            if wish_store:
+                deleted_wishes = await wish_store.delete_wishes(user_id)
+
+            # 3. Clear Redis idempotency keys for this user
+            if redis_client:
+                pattern = f"whatsapp:*:{sender_phone}*"
+                keys = await redis_client.keys(pattern)
+                if keys:
+                    await redis_client.delete(*keys)
+
+            logger.info(
+                "🗑️ Admin reset: user_id=%d phone=%s wishes_deleted=%d",
+                user_id, sender_phone, deleted_wishes,
+            )
+            return (
+                f"Your record has been wiped clean!\n\n"
+                f"• Qualification: reset\n"
+                f"• Gift status: reset\n"
+                f"• Birthday wishes: {deleted_wishes} deleted\n\n"
+                f"You're now a fresh user. Send a birthday wish to start over! 🎂"
+            )
+        except Exception as exc:
+            logger.error("Failed to reset user %s: %s", user_id, exc, exc_info=True)
+            return "Something went wrong resetting your account. Try again."
+
+    if text_stripped == "/delete_user" and not is_admin:
+        return "Nice try 😏 This command is for admins only!"
 
     # 2. Check if giveaway is active
     giveaway_active = await config_store.is_active()
 
     # 3. Classify intent (with conversation context for follow-ups)
     parsed = await intent_classifier.classify(text, convo_history=convo_history)
+    if metadata is not None:
+        metadata["intent"] = parsed.intent
     logger.info(
         "Intent: %s (confidence=%.2f) qualified=%s claimed=%s admin=%s | %s",
         parsed.intent, parsed.confidence, is_qualified, gift_claimed, is_admin,
@@ -490,6 +585,22 @@ async def handle_message(
         return await handle_balance_check()
 
     if parsed.intent == "off_topic":
+        # Check if user is insulting/disrespecting Raqib
+        text_lower = text.lower()
+        insult_words = [
+            "craze", "crazy", "mad", "stupid", "fool", "idiot", "mumu",
+            "oloshi", "werey", "ode", "dumb", "useless", "rubbish",
+            "nonsense", "scam", "fraud", "fake", "thief", "wicked",
+            "hate", "suck", "trash", "worst", "terrible", "annoying",
+        ]
+        mentions_raqib = "raqib" in text_lower or "raqeeb" in text_lower or "birthday boy" in text_lower
+        has_insult = any(w in text_lower for w in insult_words)
+
+        if has_insult and mentions_raqib:
+            return random.choice(RAQIB_DEFENSE_RESPONSES)
+        if has_insult:
+            return random.choice(RAQIB_DEFENSE_RESPONSES)
+
         return random.choice(OFF_TOPIC_RESPONSES)
 
     # 5. Giveaway paused?
@@ -522,7 +633,7 @@ async def handle_message(
         return await handle_airtime_purchase(user_id, sender_phone, parsed, message_id)
 
     if parsed.intent == "data_purchase":
-        return await handle_data_purchase(user_id, sender_phone, parsed, message_id)
+        return await handle_data_purchase(user_id, sender_phone, parsed, message_id, text=text)
 
     if parsed.intent == "birthday_wish":
         # Already qualified: quick thanks, remind about claiming
@@ -579,9 +690,7 @@ async def handle_birthday_wish(
         return (
             f"{feedback} \U0001f389\n\n"
             f"{opener} Raqib appreciates the love.\n\n"
-            f"Now claim your gift (up to \u20a6500, any network, any Nigerian number):\n"
-            f'"Send 200 MTN airtime to 08012345678"\n'
-            f'"1GB Glo data for 07098765432" \U0001f381'
+            "Now tell me what you want — airtime or data? \U0001f381"
         )
 
     # Didn't pass: encourage retry
@@ -617,7 +726,18 @@ async def handle_airtime_purchase(
         return random.choice(VTU_ERROR_RESPONSES)
 
     if parsed.amount is None:
-        return MISSING_AMOUNT
+        # Show available airtime values
+        airtime_options = [
+            "\u2022 \u20a650", "\u2022 \u20a6100", "\u2022 \u20a6200",
+            "\u2022 \u20a6300", "\u2022 \u20a6500",
+            "\u2022 \u20a61,000", "\u2022 \u20a62,000", "\u2022 \u20a65,000",
+        ]
+        options_list = "\n".join(airtime_options)
+        return (
+            f"How much airtime?\n\n"
+            f"{options_list}\n\n"
+            f"Tell me the amount, network, and phone number!"
+        )
 
     amount = parsed.amount
     max_gift = await config_store.get_max_gift_amount()
@@ -721,9 +841,16 @@ async def handle_data_purchase(
     sender_phone: str,
     parsed: ParsedIntent,
     message_id: Optional[str] = None,
+    text: str = "",
 ) -> str:
     if not vtu_service or not plans_cache or not config_store or not user_store:
         return random.choice(VTU_ERROR_RESPONSES)
+
+    # Guard: if user just typed a bare network name (follow-up), force plan display
+    _bare = text.strip().lower()
+    _bare_networks = {"mtn", "glo", "airtel", "9mobile", "etisalat", "9mob"}
+    if _bare in _bare_networks:
+        parsed.data_size_mb = None  # override any hallucinated size
 
     if parsed.data_size_mb is None:
         # If we know the network, show ALL available plans
@@ -743,7 +870,7 @@ async def handle_data_purchase(
                     plan_lines = []
                     for p in sorted_plans[:12]:
                         plan_lines.append(
-                            f"• {p.data_amount_display} — ₦{p.amount:,.0f}"
+                            f"\u2022 {p.data_amount_display} \u2014 \u20a6{p.amount:,.0f}"
                         )
                     plans_list = "\n".join(plan_lines)
                     return (
@@ -753,7 +880,11 @@ async def handle_data_purchase(
                     )
             except Exception:
                 pass
-        return MISSING_DATA_SIZE
+        # No network known — ask for it
+        return (
+            "Which network do you want data for?\n\n"
+            "\u2022 *MTN*\n\u2022 *Glo*\n\u2022 *Airtel*\n\u2022 *9mobile*"
+        )
 
     target_mb = parsed.data_size_mb
 
@@ -878,7 +1009,7 @@ async def handle_balance_check() -> str:
     try:
         info = await vtu_service.get_balance()
         balance = info.get("balance", 0)
-        return f"RaqBlitz Giveaway Balance: \u20a6{balance:,.2f} \U0001f4b0"
+        return f"DashBot Giveaway Balance: \u20a6{balance:,.2f} \U0001f4b0"
     except Exception:
         logger.exception("Balance check failed")
         return "Couldn't check balance right now. Try again shortly."

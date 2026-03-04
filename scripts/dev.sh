@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ── RaqBlitz Dev Server ─────────────────────────────────────────────────────
+# ── DashBot Dev Server ──────────────────────────────────────────────────────
 # Starts FastAPI, Webhook, and ngrok in one shot.
 # Usage: ./scripts/dev.sh
 # Stop:  Ctrl+C (kills all three)
@@ -20,7 +20,7 @@ NC='\033[0m' # No Color
 cd "$(dirname "$0")/.."
 
 echo -e "${CYAN}========================================${NC}"
-echo -e "${CYAN}  RaqBlitz Dev Server${NC}"
+echo -e "${CYAN}  DashBot Dev Server${NC}"
 echo -e "${CYAN}========================================${NC}"
 echo ""
 

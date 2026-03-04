@@ -113,6 +113,30 @@ class UserStore:
             logger.error("Failed to reset gift for user %s: %s", user_id, exc, exc_info=True)
             raise
 
+    async def reset_user(self, user_id: int) -> None:
+        """Reset a user completely for fresh testing.
+
+        Clears qualification, gift, and activity flags.
+        Does NOT delete the user row or transaction records.
+        """
+        try:
+            async with self.db.pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    UPDATE users
+                    SET is_qualified  = FALSE,
+                        qualified_at  = NULL,
+                        gift_claimed  = FALSE,
+                        gift_claimed_at = NULL
+                    WHERE id = $1
+                    """,
+                    user_id,
+                )
+            logger.info("Reset user %s to fresh state", user_id)
+        except Exception as exc:
+            logger.error("Failed to reset user %s: %s", user_id, exc, exc_info=True)
+            raise
+
     async def get_stats(self) -> dict[str, Any]:
         """Aggregate user statistics."""
         try:
