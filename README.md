@@ -1,6 +1,6 @@
 # Birthday Airtime Giveaway Bot
 
-Production-grade WhatsApp bot for instant airtime and data giveaways via Peyflex VTU API.
+Production-grade WhatsApp bot for instant airtime and data giveaways via VTUnaija VTU API.
 
 ## Core Features
 - WhatsApp webhook processing with signature verification.
@@ -17,7 +17,7 @@ Production-grade WhatsApp bot for instant airtime and data giveaways via Peyflex
 
 ## Environment Variables
 Required:
-- `PEYFLEX_API_TOKEN`
+- `VTUNAIJA_API_TOKEN`
 - `WHATSAPP_PHONE_NUMBER_ID`
 - `WHATSAPP_ACCESS_TOKEN`
 - `WHATSAPP_WEBHOOK_VERIFY_TOKEN`
@@ -34,6 +34,12 @@ Optional:
 - `VTU_RETRY_MAX_SECONDS` (default: `5.0`)
 
 ## Local Run
+Activate conda environment:
+```bash
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate datathon
+```
+
 Install dependencies:
 ```bash
 pip install -r requirements.txt
@@ -41,12 +47,12 @@ pip install -r requirements.txt
 
 Run API:
 ```bash
-uvicorn flask_app.app:app --host 0.0.0.0 --port 8000 --reload
+python -m uvicorn flask_app.app:app --reload --port 8000
 ```
 
 Run webhook-only service:
 ```bash
-uvicorn whatsapp.webhook:app --host 0.0.0.0 --port 8001 --reload
+python -m uvicorn whatsapp.webhook:app --reload --port 8001
 ```
 
 ## Docker Compose

@@ -7,9 +7,9 @@ from fastapi import APIRouter, HTTPException, Query, Header, status
 from pydantic import BaseModel, Field, validator
 
 from src.services.db import Database
-from src.services.peyflex_vtu_service import (
-    PeyflexAPIException,
-    PeyflexVTUService,
+from src.services.vtunaija_vtu_service import (
+    VTUAPIException,
+    VTUnaijaVTUService,
     normalize_phone_number,
     validate_phone_number,
 )
@@ -21,8 +21,8 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/vtu", tags=["VTU"])
 
-service = PeyflexVTUService()
-plansCache = VTUPlansCache(redis_client=None, peyflex_service=service)
+service = VTUnaijaVTUService()
+plansCache = VTUPlansCache(redis_client=None, vtu_service=service)
 redisUrl = (
     os.getenv("REDIS_CLOUD_URL")
     if os.getenv("ENVIRONMENT", "local").strip() == "production"
@@ -33,6 +33,8 @@ redisUrl = (
 _db: Optional[Database] = None
 _store: Optional[TransactionStore] = None
 _store_init_attempted = False
+_guard: Optional[TransactionGuard] = None
+_guard_store_bound = False
 
 
 async def _get_store() -> Optional[TransactionStore]:
@@ -53,11 +55,15 @@ async def _get_store() -> Optional[TransactionStore]:
 
 
 async def _get_guard() -> TransactionGuard:
-    store = await _get_store()
-    return TransactionGuard(redis_url=redisUrl, transaction_store=store)
-
-
-transactionGuard = TransactionGuard(redis_url=redisUrl)
+    global _guard, _guard_store_bound
+    if _guard is None:
+        _guard = TransactionGuard(redis_url=redisUrl)
+    if not _guard_store_bound:
+        store = await _get_store()
+        if store:
+            _guard.store = store
+            _guard_store_bound = True
+    return _guard
 
 networkAliases = {
     "mtn": "mtn",
@@ -167,6 +173,7 @@ async def purchaseAirtime(
     idempotencyKey: Optional[str] = Header(default=None, alias="Idempotency-Key"),
 ) -> Dict[str, Any]:
     try:
+        guard = await _get_guard()
         payloadSignature = {
             "mobile_number": request.mobile_number,
             "amount": request.amount,
@@ -177,7 +184,7 @@ async def purchaseAirtime(
             operation="airtime",
             payload=payloadSignature,
         )
-        result = await transactionGuard.run(
+        result = await guard.run(
             operation="airtime_purchase",
             idempotency_key=resolvedKey,
             context={"channel": "api", **payloadSignature},
@@ -195,7 +202,7 @@ async def purchaseAirtime(
         }
     except DuplicateInProgressError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
-    except PeyflexAPIException as exc:
+    except VTUAPIException as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         logger.error("Airtime purchase failed: %s", exc, exc_info=True)
@@ -208,6 +215,7 @@ async def purchaseData(
     idempotencyKey: Optional[str] = Header(default=None, alias="Idempotency-Key"),
 ) -> Dict[str, Any]:
     try:
+        guard = await _get_guard()
         planCode, networkIdentifier, selectedPlan = await resolveDataPlan(request)
         payloadSignature = {
             "mobile_number": request.mobile_number,
@@ -219,7 +227,7 @@ async def purchaseData(
             operation="data",
             payload=payloadSignature,
         )
-        result = await transactionGuard.run(
+        result = await guard.run(
             operation="data_purchase",
             idempotency_key=resolvedKey,
             context={"channel": "api", **payloadSignature},
@@ -238,7 +246,7 @@ async def purchaseData(
         }
     except DuplicateInProgressError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
-    except PeyflexAPIException as exc:
+    except VTUAPIException as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except HTTPException:
         raise
@@ -301,7 +309,7 @@ async def getCachedDataPlans(
 async def getServiceBalance() -> Dict[str, Any]:
     try:
         return await service.get_balance()
-    except PeyflexAPIException as exc:
+    except VTUAPIException as exc:
         raise HTTPException(status_code=502, detail=str(exc))
     except Exception as exc:
         logger.error("Failed to fetch provider balance: %s", exc)
@@ -310,7 +318,8 @@ async def getServiceBalance() -> Dict[str, Any]:
 
 @router.get("/audit/events")
 async def getAuditEvents(limit: int = Query(default=50, ge=1, le=500)) -> Dict[str, Any]:
-    events = await transactionGuard.get_recent_audit_events(limit=limit)
+    guard = await _get_guard()
+    events = await guard.get_recent_audit_events(limit=limit)
     return {"count": len(events), "events": events}
 
 

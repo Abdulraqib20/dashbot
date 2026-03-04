@@ -24,6 +24,7 @@ vtuAvailable = False
 whatsappAvailable = False
 whatsappStartup = None
 whatsappShutdown = None
+whatsappApp = None
 
 try:
     from flask_app.vtu_routes import router as vtuRouter
@@ -39,11 +40,10 @@ try:
     from whatsapp.webhook import startup_event as whatsappStartup
     from whatsapp.webhook import shutdown_event as whatsappShutdown
 
-    app.mount("/webhook", whatsappApp)
     whatsappAvailable = True
-    logger.info("WhatsApp webhook mounted at /webhook/whatsapp")
+    logger.info("WhatsApp webhook app loaded")
 except Exception as exc:
-    logger.error("Failed to mount WhatsApp webhook app: %s", exc)
+    logger.error("Failed to load WhatsApp webhook app: %s", exc)
 
 
 @app.on_event("startup")
@@ -88,6 +88,15 @@ async def health() -> dict:
             "whatsapp_router": whatsappAvailable,
         },
     }
+
+
+if whatsappApp is not None:
+    try:
+        app.mount("", whatsappApp)
+        logger.info("WhatsApp webhook mounted at /webhook/whatsapp")
+    except Exception as exc:
+        whatsappAvailable = False
+        logger.error("Failed to mount WhatsApp webhook app: %s", exc)
 
 
 if __name__ == "__main__":

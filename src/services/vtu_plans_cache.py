@@ -70,20 +70,21 @@ class VTUPlansCache:
         '0908': '9mobile',
     }
 
-    # Network identifier mapping for Peyflex API (verified against live API 2026-02-15)
+    # Network identifier mapping for VTUnaija API
+    # VTUnaija uses integer IDs: 1=MTN, 2=GLO, 3=9mobile, 4=Airtel
     NETWORK_IDENTIFIERS = {
-        'mtn': ['mtn_gifting_data', 'mtn_data_share'],
-        'glo': ['glo_data'],
-        'airtel': ['airtel_data', 'airtel_gifting'],
-        '9mobile': ['9mobile_data', '9mobile_gifting']
+        'mtn': ['1'],
+        'glo': ['2'],
+        '9mobile': ['3'],
+        'airtel': ['4'],
     }
 
-    # Primary network identifier (cheapest/most common category)
+    # Primary network identifier
     PRIMARY_NETWORK_IDENTIFIER = {
-        'mtn': 'mtn_gifting_data',
-        'glo': 'glo_data',
-        'airtel': 'airtel_data',
-        '9mobile': '9mobile_data'
+        'mtn': '1',
+        'glo': '2',
+        '9mobile': '3',
+        'airtel': '4',
     }
 
 
@@ -108,16 +109,17 @@ class VTUPlansCache:
 
     CACHE_TTL_SECONDS = 6 * 60 * 60  # 6 hours
 
-    def __init__(self, redis_client=None, peyflex_service=None):
+    def __init__(self, redis_client=None, peyflex_service=None, vtu_service=None):
         """
         Initialize plans cache.
 
         Args:
             redis_client: Redis client for persistent caching
-            peyflex_service: PeyflexVTUService for fetching plans
+            peyflex_service: Deprecated, use vtu_service instead
+            vtu_service: VTU service for fetching plans (VTUnaijaVTUService)
         """
         self.redis_client = redis_client
-        self.peyflex_service = peyflex_service
+        self.peyflex_service = vtu_service or peyflex_service
 
         # In-memory cache
         self._plans_cache: Dict[str, List[DataPlan]] = {}
@@ -442,9 +444,9 @@ class VTUPlansCache:
         return all_plans
 
     async def _refresh_cache(self):
-        """Refresh plans cache from Peyflex API"""
+        """Refresh plans cache from VTU provider API"""
         if not self.peyflex_service:
-            logger.warning("PeyflexVTUService not available - using empty cache")
+            logger.warning("VTU service not available - using empty cache")
             return
 
         logger.info("🔄 Refreshing VTU plans cache...")

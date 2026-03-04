@@ -14,9 +14,9 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 
 from src.services.db import Database
 from src.services.intent_classifier import IntentClassifier, ParsedIntent
-from src.services.peyflex_vtu_service import (
-    PeyflexAPIException,
-    PeyflexVTUService,
+from src.services.vtunaija_vtu_service import (
+    VTUAPIException,
+    VTUnaijaVTUService,
     normalize_phone_number,
     validate_phone_number,
 )
@@ -52,7 +52,7 @@ app = FastAPI(
 
 whatsapp_client: Optional[WhatsAppClient] = None
 redis_client: Optional[redis.Redis] = None
-peyflex_service: Optional[PeyflexVTUService] = None
+vtu_service: Optional[VTUnaijaVTUService] = None
 plans_cache: Optional[VTUPlansCache] = None
 transaction_guard: Optional[TransactionGuard] = None
 intent_classifier: Optional[IntentClassifier] = None
@@ -143,7 +143,7 @@ NON_TEXT_MESSAGE = (
 
 @app.on_event("startup")
 async def startup_event() -> None:
-    global whatsapp_client, redis_client, peyflex_service, plans_cache
+    global whatsapp_client, redis_client, vtu_service, plans_cache
     global transaction_guard, intent_classifier, db, transaction_store, _initialized
 
     async with _startup_lock:
@@ -179,8 +179,8 @@ async def startup_event() -> None:
         await db.init()
         transaction_store = TransactionStore(db)
 
-        peyflex_service = PeyflexVTUService()
-        plans_cache = VTUPlansCache(redis_client=redis_client, peyflex_service=peyflex_service)
+        vtu_service = VTUnaijaVTUService()
+        plans_cache = VTUPlansCache(redis_client=redis_client, vtu_service=vtu_service)
         transaction_guard = TransactionGuard(
             redis_client=redis_client,
             redis_url=WhatsAppConfig.REDIS_URL,
@@ -233,7 +233,7 @@ async def health_check() -> dict:
         "timestamp": datetime.utcnow().isoformat(),
         "checks": {
             "whatsapp_configured": WhatsAppConfig.is_configured(),
-            "peyflex_configured": bool(peyflex_service and peyflex_service.api_token),
+            "vtu_configured": bool(vtu_service and vtu_service.api_token),
             "redis_connected": redis_ok,
             "plans_cache_warmed": cache_warmed,
             "llm_available": bool(intent_classifier and intent_classifier.api_key),
@@ -241,6 +241,7 @@ async def health_check() -> dict:
     }
 
 
+@app.get("/whatsapp")
 @app.get("/webhook/whatsapp")
 async def verify_webhook(
     request: Request,
@@ -253,6 +254,7 @@ async def verify_webhook(
     raise HTTPException(status_code=403, detail="Verification failed")
 
 
+@app.post("/whatsapp")
 @app.post("/webhook/whatsapp")
 async def receive_webhook(request: Request):
     body_bytes = await request.body()
@@ -343,7 +345,7 @@ async def handle_message(sender_phone: str, text: str, message_id: Optional[str]
 async def handle_airtime_purchase(
     sender_phone: str, parsed: ParsedIntent, message_id: Optional[str] = None
 ) -> str:
-    if not peyflex_service:
+    if not vtu_service:
         return "Airtime service is temporarily unavailable. Please try again shortly."
 
     if parsed.amount is None:
@@ -385,12 +387,12 @@ async def handle_airtime_purchase(
                 operation="airtime_purchase",
                 idempotency_key=resolved_key,
                 context={"channel": "whatsapp", "message_id": message_id, **payload_signature},
-                executor=lambda: peyflex_service.purchase_airtime(
+                executor=lambda: vtu_service.purchase_airtime(
                     mobile_number=phone, amount=amount, network=network,
                 ),
             )
         else:
-            result = await peyflex_service.purchase_airtime(
+            result = await vtu_service.purchase_airtime(
                 mobile_number=phone, amount=amount, network=network,
             )
 
@@ -417,7 +419,7 @@ async def handle_airtime_purchase(
 
     except DuplicateInProgressError:
         return "Your airtime request is already being processed. Hang tight."
-    except PeyflexAPIException as exc:
+    except VTUAPIException as exc:
         return f"Airtime request failed: {exc}"
     except Exception:
         logger.exception("Unexpected airtime execution error")
@@ -427,7 +429,7 @@ async def handle_airtime_purchase(
 async def handle_data_purchase(
     sender_phone: str, parsed: ParsedIntent, message_id: Optional[str] = None
 ) -> str:
-    if not peyflex_service or not plans_cache:
+    if not vtu_service or not plans_cache:
         return "Data service is temporarily unavailable. Please try again shortly."
 
     if parsed.data_size_mb is None:
@@ -450,7 +452,7 @@ async def handle_data_purchase(
         identifier = plans_cache.PRIMARY_NETWORK_IDENTIFIER.get(network)
         if identifier:
             with suppress(Exception):
-                raw_plans = await peyflex_service.get_data_plans(identifier)
+                raw_plans = await vtu_service.get_data_plans(identifier)
                 plans = [
                     p
                     for p in [plans_cache._parse_plan(item, network, identifier) for item in raw_plans]
@@ -482,14 +484,14 @@ async def handle_data_purchase(
                 operation="data_purchase",
                 idempotency_key=resolved_key,
                 context={"channel": "whatsapp", "message_id": message_id, **payload_signature},
-                executor=lambda: peyflex_service.purchase_data(
+                executor=lambda: vtu_service.purchase_data(
                     mobile_number=phone,
                     plan_code=selected.plan_code,
                     network_identifier=selected.network_identifier,
                 ),
             )
         else:
-            result = await peyflex_service.purchase_data(
+            result = await vtu_service.purchase_data(
                 mobile_number=phone,
                 plan_code=selected.plan_code,
                 network_identifier=selected.network_identifier,
@@ -520,7 +522,7 @@ async def handle_data_purchase(
 
     except DuplicateInProgressError:
         return "Your data request is already being processed. Hang tight."
-    except PeyflexAPIException as exc:
+    except VTUAPIException as exc:
         return f"Data request failed: {exc}"
     except Exception:
         logger.exception("Unexpected data execution error")
@@ -528,10 +530,10 @@ async def handle_data_purchase(
 
 
 async def handle_balance_check() -> str:
-    if not peyflex_service:
+    if not vtu_service:
         return "Balance check unavailable right now."
     try:
-        info = await peyflex_service.get_balance()
+        info = await vtu_service.get_balance()
         balance = info.get("balance", 0)
         return f"RaqBlitz Giveaway Balance: \u20a6{balance:,.2f}"
     except Exception:

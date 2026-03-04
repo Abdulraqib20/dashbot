@@ -4,6 +4,7 @@ python-dotenv
 pydantic
 redis
 httpx
+aiohttp
 groq
 asyncpg
 pytest
