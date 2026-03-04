@@ -69,7 +69,17 @@ they can request one free gift (airtime or data, up to ₦500).
 
 6. **balance_check** — Checking the giveaway balance/wallet.
 
-7. **unknown** — Cannot determine what the user wants.
+7. **off_topic** — User is asking questions or making statements completely unrelated \
+   to the birthday giveaway. Examples: "What's the weather?", "Who is the president?", \
+   "Can you help me with my homework?", "Tell me a joke", "What's your name?", \
+   "Are you AI?", "How old are you?", "What time is it?", "What's 2+2?", \
+   "Can you write code?", "I love you", "What football club do you support?", \
+   random rants, stories, questions about life, politics, religion (not prayers), etc.
+   - This is NOT unknown — it's when you clearly understand what they're saying \
+     but it has nothing to do with birthdays, airtime, or data.
+
+8. **unknown** — Cannot determine what the user wants at all (gibberish, single \
+   characters, completely incoherent text).
 
 ## Output Format (strict JSON only — no markdown, no explanation, no extra text)
 

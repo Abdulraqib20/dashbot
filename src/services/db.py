@@ -99,6 +99,7 @@ MIGRATIONS_SQL = """\
 ALTER TABLE transactions ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id);
 ALTER TABLE transactions ADD COLUMN IF NOT EXISTS data_amount_mb INTEGER;
 CREATE INDEX IF NOT EXISTS idx_transactions_user_id ON transactions(user_id);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT FALSE;
 """
 
 

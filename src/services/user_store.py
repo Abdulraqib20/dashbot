@@ -97,6 +97,22 @@ class UserStore:
             logger.error("Failed to claim gift for user %s: %s", user_id, exc, exc_info=True)
             raise
 
+    async def reset_gift(self, user_id: int) -> None:
+        """Reset a user's gift_claimed flag (for admin/testing)."""
+        try:
+            async with self.db.pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    UPDATE users
+                    SET gift_claimed = FALSE, gift_claimed_at = NULL
+                    WHERE id = $1
+                    """,
+                    user_id,
+                )
+        except Exception as exc:
+            logger.error("Failed to reset gift for user %s: %s", user_id, exc, exc_info=True)
+            raise
+
     async def get_stats(self) -> dict[str, Any]:
         """Aggregate user statistics."""
         try:

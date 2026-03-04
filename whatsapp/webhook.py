@@ -4,6 +4,7 @@ import asyncio
 import hmac
 import hashlib
 import logging
+import random
 from contextlib import suppress
 from datetime import datetime
 from typing import Optional, Any
@@ -332,8 +333,18 @@ async def receive_webhook(request: Request):
             value = change.get("value", {})
             messages = value.get("messages", []) or []
 
+            # Build phone→display_name map from contacts
+            display_names: dict[str, str] = {}
+            for contact in value.get("contacts", []) or []:
+                wa_id = contact.get("wa_id", "")
+                profile_name = (contact.get("profile") or {}).get("name", "")
+                if wa_id and profile_name:
+                    display_names[wa_id] = profile_name
+
             for msg in messages:
                 try:
+                    sender = str(msg.get("from", "")).strip()
+                    msg["_display_name"] = display_names.get(sender)
                     await process_incoming_message(msg)
                 except Exception as exc:
                     logger.error("Message processing failed: %s", exc, exc_info=True)
@@ -350,6 +361,7 @@ async def process_incoming_message(message: dict[str, Any]) -> None:
     wa_phone = str(message.get("from", "")).strip()
     message_id = str(message.get("id", "")).strip()
     message_type = str(message.get("type", "")).strip().lower()
+    display_name: Optional[str] = message.get("_display_name")
 
     if not wa_phone or not message_type:
         return
@@ -367,24 +379,67 @@ async def process_incoming_message(message: dict[str, Any]) -> None:
     if not text:
         return
 
-    logger.info("\u2709\ufe0f  USER [%s]: %s", wa_phone, text[:200])
-    response = await handle_message(sender_phone=wa_phone, text=text, message_id=message_id)
+    logger.info("\u2709\ufe0f  USER [%s] (%s): %s", wa_phone, display_name or "?", text[:200])
+    response = await handle_message(
+        sender_phone=wa_phone, text=text, message_id=message_id,
+        display_name=display_name,
+    )
     await whatsapp_client.send_text_message(wa_phone, response)
     logger.info("\U0001f916 BOT  \u2192 [%s]: %s", wa_phone, response[:200])
 
 
+def _greet(name: Optional[str], template: str) -> str:
+    """Occasionally personalize a greeting with the user's display name."""
+    if not name:
+        return template
+    first = name.split()[0]
+    # Personalize ~60% of the time for a natural feel
+    if random.random() < 0.6:
+        # Replace the first line's opening with a personalized version
+        if template.startswith("Yooo, welcome"):
+            return template.replace("Yooo, welcome to", f"Yooo {first}! Welcome to", 1)
+        if template.startswith("Welcome back!"):
+            return template.replace("Welcome back!", f"Welcome back {first}!", 1)
+        if template.startswith("Hey hey!"):
+            return template.replace("Hey hey!", f"Hey {first}!", 1)
+    return template
+
+
+OFF_TOPIC_RESPONSES = [
+    "Haha, I appreciate the energy but I'm strictly a birthday bot! \U0001f382\n\n"
+    "I'm here to celebrate Raqib's birthday (March 29th) and give away "
+    "free airtime and data. That's my whole deal!\n\n"
+    "Send a birthday wish to get started, or type *help* for the guide.",
+
+    "Love the curiosity, but I only know one thing: "
+    "birthday vibes and free airtime/data! \U0001f389\n\n"
+    "Send Raqib a birthday wish and let's get you your gift.\n"
+    "Type *help* if you need examples.",
+
+    "I wish I could help with that, but I'm just a birthday bot! \U0001f60a\n\n"
+    "My job is simple: you wish Raqib a happy birthday, "
+    "and I send you free airtime or data. Fair trade, right?\n\n"
+    "Drop that birthday wish and let's go! \U0001f382",
+]
+
+
 async def handle_message(
-    sender_phone: str, text: str, message_id: Optional[str] = None
+    sender_phone: str,
+    text: str,
+    message_id: Optional[str] = None,
+    display_name: Optional[str] = None,
 ) -> str:
     """Main message router — implements the wish-first giveaway flow."""
     if not intent_classifier or not user_store or not config_store:
         return CONFUSED_RESPONSE
 
-    # 1. Get or create user
-    user = await user_store.get_or_create(sender_phone)
+    # 1. Get or create user (save display name from WhatsApp profile)
+    user = await user_store.get_or_create(sender_phone, display_name=display_name)
     user_id: int = user["id"]
     is_qualified: bool = user["is_qualified"]
     gift_claimed: bool = user["gift_claimed"]
+    is_admin: bool = user.get("is_admin", False)
+    name: Optional[str] = user.get("display_name") or display_name
 
     # 2. Check if giveaway is active
     giveaway_active = await config_store.is_active()
@@ -392,17 +447,18 @@ async def handle_message(
     # 3. Classify intent
     parsed = await intent_classifier.classify(text)
     logger.info(
-        "Intent: %s (confidence=%.2f) user_qualified=%s gift_claimed=%s | %s",
-        parsed.intent, parsed.confidence, is_qualified, gift_claimed, text[:80],
+        "Intent: %s (confidence=%.2f) qualified=%s claimed=%s admin=%s | %s",
+        parsed.intent, parsed.confidence, is_qualified, gift_claimed, is_admin,
+        text[:80],
     )
 
     # 4. Handle universal intents (work regardless of user state)
     if parsed.intent == "greeting":
-        if gift_claimed:
-            return GREETING_GIFT_CLAIMED
+        if gift_claimed and not is_admin:
+            return _greet(name, GREETING_GIFT_CLAIMED)
         if is_qualified:
-            return GREETING_QUALIFIED
-        return GREETING_NEW_USER
+            return _greet(name, GREETING_QUALIFIED)
+        return _greet(name, GREETING_NEW_USER)
 
     if parsed.intent == "help":
         return HELP_TEXT
@@ -410,26 +466,31 @@ async def handle_message(
     if parsed.intent == "balance_check":
         return await handle_balance_check()
 
+    if parsed.intent == "off_topic":
+        return random.choice(OFF_TOPIC_RESPONSES)
+
     # 5. Giveaway paused?
     if not giveaway_active:
         return GIVEAWAY_PAUSED
 
-    # 6. User has already claimed their gift
-    if gift_claimed:
+    # 6. User has already claimed their gift (admins bypass this)
+    if gift_claimed and not is_admin:
         return GIFT_ALREADY_CLAIMED
 
     # 7. User NOT yet qualified — must send a birthday wish first
     if not is_qualified:
         if parsed.intent == "birthday_wish":
-            return await handle_birthday_wish(user_id, sender_phone, text, message_id)
+            return await handle_birthday_wish(user_id, sender_phone, text, message_id, name)
 
         # They tried to request airtime/data without wishing first
         if parsed.intent in ("airtime_purchase", "data_purchase"):
             return WISH_PROMPT_FOR_UNQUALIFIED
 
         # Anything else from an unqualified user — nudge toward wishing
+        nudge = name and random.random() < 0.5
+        prefix = f"{name.split()[0]}, I" if nudge and name else "I"
         return (
-            "I see you! \U0001f440 But before anything else, send a *birthday wish* "
+            f"{prefix} see you! \U0001f440 But before anything else, send a *birthday wish* "
             "for Raqib to unlock your free airtime/data.\n\n"
             "Just type something from the heart \u2014 \"Happy birthday Raqib!\", "
             "a prayer, a poem, whatever feels right. \U0001f382"
@@ -444,8 +505,9 @@ async def handle_message(
 
     if parsed.intent == "birthday_wish":
         # Already qualified — thank them but remind about claiming
+        thanks = f"Aww {name.split()[0]}," if name and random.random() < 0.5 else "Aww,"
         return (
-            "Aww, another wish! Raqib says thank you! \U0001f970\n\n"
+            f"{thanks} another wish! Raqib says thank you! \U0001f970\n\n"
             "You're already qualified \u2014 go ahead and claim your gift!\n"
             'Just tell me like: "Send 200 MTN airtime to 08012345678" '
             'or "1GB Glo data for 07098765432"'
@@ -461,6 +523,7 @@ async def handle_birthday_wish(
     sender_phone: str,
     wish_text: str,
     message_id: Optional[str] = None,
+    display_name: Optional[str] = None,
 ) -> str:
     """Score a birthday wish and qualify the user if it passes."""
     if not intent_classifier or not wish_store or not user_store or not config_store:
@@ -489,14 +552,17 @@ async def handle_birthday_wish(
         wish_result.score, threshold, passed, sender_phone,
     )
 
+    first = display_name.split()[0] if display_name else None
+
     if passed:
         # Qualify the user!
         await user_store.qualify(user_id)
 
         feedback = wish_result.feedback or "That was beautiful!"
+        opener = f"{first}, you're in!" if first else "You're in!"
         return (
             f"{feedback} \U0001f389\n\n"
-            f"You're in! Raqib appreciates the love.\n\n"
+            f"{opener} Raqib appreciates the love.\n\n"
             f"Now for your gift \u2014 tell me what you'd like:\n"
             f"\u2022 Airtime (up to \u20a6500) to any Nigerian number\n"
             f"\u2022 Data (up to \u20a6500 worth) to any Nigerian number\n\n"
@@ -515,9 +581,10 @@ async def handle_birthday_wish(
             f"A prayer, a shoutout, \"happy birthday\" \u2014 make it real. \U0001f60a"
         )
     elif attempt_count <= 3:
+        name_bit = f" {first}" if first else ""
         return (
             f"{feedback}\n\n"
-            f"You've tried {attempt_count} times \u2014 you're close! "
+            f"You've tried {attempt_count} times{name_bit} \u2014 you're close! "
             f"Just send Raqib a genuine birthday message and you're in. \U0001f4aa"
         )
     else:
