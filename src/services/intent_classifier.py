@@ -122,6 +122,21 @@ they can request one free gift (airtime or data, up to ₦500).
   "bday" = birthday, "ur" = your, "u" = you
 - Slang: "more life", "long life", "God bless", "many returns", "more wins" = birthday_wish
 
+**Conversation context (CRITICAL):**
+- You may receive previous messages in the conversation as context.
+- USE this context to understand follow-up messages. Examples:
+  - If the bot just asked "Which network?" and user says "MTN" or "my number na mtn", \
+    that's airtime_purchase (filling in the missing network from the previous request).
+  - If the bot asked for a phone number and user replies with just a number, \
+    that's the same intent as before (airtime_purchase or data_purchase).
+  - If user said "send me 200 airtime to my number" and then says "it's MTN", \
+    classify as airtime_purchase with network=mtn and carry forward the amount from context.
+  - "my whatsapp number", "this number", "my line" = use sender's phone (phone=null, \
+    the bot will use sender's number)
+  - "send am go my number" = send to sender's number
+- NEVER classify a follow-up answer as "greeting" or "unknown" when it clearly \
+  answers a question the bot just asked.
+
 ALWAYS output valid JSON.  Never output anything except the JSON object.
 """
 
@@ -203,19 +218,36 @@ class IntentClassifier:
 
     # ── Intent Classification ────────────────────────────────────────────────
 
-    async def classify(self, user_message: str) -> ParsedIntent:
+    async def classify(
+        self,
+        user_message: str,
+        convo_history: Optional[list[dict[str, str]]] = None,
+    ) -> ParsedIntent:
         """Classify a user message into a structured intent using Groq LLM.
+
+        Includes recent conversation context so the LLM can understand
+        follow-up messages like "my number is MTN" after an airtime request.
 
         Falls back to a heuristic parser if the LLM is unavailable.
         """
         try:
             client = self._get_client()
+
+            messages: list[dict[str, str]] = [
+                {"role": "system", "content": SYSTEM_PROMPT},
+            ]
+
+            # Inject recent conversation for context (last 3 exchanges)
+            if convo_history:
+                for exchange in convo_history[-3:]:
+                    messages.append({"role": "user", "content": exchange.get("user", "")})
+                    messages.append({"role": "assistant", "content": exchange.get("bot", "")})
+
+            messages.append({"role": "user", "content": user_message})
+
             completion = await client.chat.completions.create(
                 model=GROQ_MODEL,
-                messages=[
-                    {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": user_message},
-                ],
+                messages=messages,
                 temperature=0.1,
                 max_tokens=256,
                 response_format={"type": "json_object"},

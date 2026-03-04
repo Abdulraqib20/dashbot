@@ -1,6 +1,8 @@
 from contextlib import suppress
 from datetime import datetime
 import logging
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import FastAPI
@@ -8,7 +10,20 @@ from fastapi.middleware.cors import CORSMiddleware
 
 load_dotenv()
 
-logging.basicConfig(level=logging.INFO)
+# ── Logging Setup (terminal + file) ────────────────────────────────────────
+LOG_DIR = Path(__file__).resolve().parent.parent / "src" / "logs"
+LOG_DIR.mkdir(parents=True, exist_ok=True)
+
+LOG_FORMAT = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
+
+_app_file_handler = RotatingFileHandler(
+    LOG_DIR / "app.log", maxBytes=5_000_000, backupCount=3, encoding="utf-8",
+)
+_app_file_handler.setFormatter(logging.Formatter(LOG_FORMAT))
+_app_file_handler.setLevel(logging.INFO)
+logging.getLogger().addHandler(_app_file_handler)
+
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Birthday Giveaway API", version="1.0.0")
