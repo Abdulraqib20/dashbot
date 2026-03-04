@@ -7,9 +7,9 @@ from fastapi import APIRouter, HTTPException, Query, Header, status
 from pydantic import BaseModel, Field, validator
 
 from src.services.db import Database
-from src.services.vtunaija_vtu_service import (
+from src.services.vtpass_vtu_service import (
     VTUAPIException,
-    VTUnaijaVTUService,
+    VTPassVTUService,
     normalize_phone_number,
     validate_phone_number,
 )
@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/vtu", tags=["VTU"])
 
-service = VTUnaijaVTUService()
+service = VTPassVTUService()
 plansCache = VTUPlansCache(redis_client=None, vtu_service=service)
 redisUrl = (
     os.getenv("REDIS_CLOUD_URL")

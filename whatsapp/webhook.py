@@ -21,9 +21,9 @@ from src.services.giveaway_config_store import GiveawayConfigStore
 from src.services.intent_classifier import IntentClassifier, ParsedIntent
 from src.services.user_store import UserStore
 from src.services.wish_store import WishStore
-from src.services.vtunaija_vtu_service import (
+from src.services.vtpass_vtu_service import (
     VTUAPIException,
-    VTUnaijaVTUService,
+    VTPassVTUService,
     normalize_phone_number,
     validate_phone_number,
 )
@@ -73,7 +73,7 @@ app = FastAPI(
 
 whatsapp_client: Optional[WhatsAppClient] = None
 redis_client: Optional[redis.Redis] = None
-vtu_service: Optional[VTUnaijaVTUService] = None
+vtu_service: Optional[VTPassVTUService] = None
 plans_cache: Optional[VTUPlansCache] = None
 transaction_guard: Optional[TransactionGuard] = None
 intent_classifier: Optional[IntentClassifier] = None
@@ -163,7 +163,7 @@ MISSING_AMOUNT = (
 )
 
 MISSING_DATA_SIZE = (
-    "What size data? 500MB, 1GB, 2GB?\n"
+    "What size data? Pick from the available plans!\n"
     'E.g. "1GB MTN data for 08012345678"'
 )
 
@@ -224,7 +224,7 @@ async def startup_event() -> None:
         wish_store = WishStore(db)
         config_store = GiveawayConfigStore(db)
 
-        vtu_service = VTUnaijaVTUService()
+        vtu_service = VTPassVTUService()
         plans_cache = VTUPlansCache(redis_client=redis_client, vtu_service=vtu_service)
         transaction_guard = TransactionGuard(
             redis_client=redis_client,
@@ -284,7 +284,7 @@ async def health_check() -> dict:
         "timestamp": datetime.utcnow().isoformat(),
         "checks": {
             "whatsapp_configured": WhatsAppConfig.is_configured(),
-            "vtu_configured": bool(vtu_service and vtu_service.api_token),
+            "vtu_configured": bool(vtu_service and vtu_service.api_key),
             "redis_connected": redis_ok,
             "plans_cache_warmed": cache_warmed,
             "llm_available": bool(intent_classifier and intent_classifier.api_key),
@@ -622,7 +622,14 @@ async def handle_airtime_purchase(
     amount = parsed.amount
     max_gift = await config_store.get_max_gift_amount()
     if amount > max_gift:
-        return f"Max is \u20a6{max_gift:,.0f} per person. Try a smaller amount! \U0001f60a"
+        greedy_responses = [
+            f"Omo you wan collect ₦{amount:,.0f}? 😂 Na birthday gift not salary o! Max is ₦{max_gift:,.0f} abeg pick small 🤲",
+            f"₦{amount:,.0f}?! Who send you message?? 😭 Na ₦{max_gift:,.0f} max, no dey greedy o!",
+            f"Chai! ₦{amount:,.0f} ke? You think say Raqib dey print money? 🖨️💀 ₦{max_gift:,.0f} max jor!",
+            f"Lmaooo ₦{amount:,.0f}! You sure say na airtime you want, not rent money? 🏠😂 ₦{max_gift:,.0f} max!",
+            f"Haba! ₦{amount:,.0f}?? The audacity! 😤😂 ₦{max_gift:,.0f} max per person, manage am!",
+        ]
+        return random.choice(greedy_responses)
     if amount < 50:
         return "Minimum airtime is \u20a650 sha!"
 
@@ -691,8 +698,8 @@ async def handle_airtime_purchase(
         await user_store.claim_gift(user_id)
 
         return (
-            f"\u20a6{amount:,.0f} {network.upper()} airtime sent to {phone}! \U0001f389\n\n"
-            f"Happy birthday from Raqib! \U0001f382 Tell your friends to come get theirs too!"
+            f"₦{amount:,.0f} {network.upper()} airtime sent to {phone}! \U0001f389\n\n"
+            f"Enjoy! It's Raqib's birthday treat \U0001f382 Tell your friends to come get theirs too!"
         )
 
     except DuplicateInProgressError:
@@ -719,6 +726,33 @@ async def handle_data_purchase(
         return random.choice(VTU_ERROR_RESPONSES)
 
     if parsed.data_size_mb is None:
+        # If we know the network, show ALL available plans
+        network = parsed.network or (
+            plans_cache.detect_network_from_phone(
+                normalize_phone_number(parsed.phone or sender_phone)
+            )
+            if (parsed.phone or sender_phone)
+            else None
+        )
+        if network and plans_cache and config_store:
+            try:
+                plans = await plans_cache.get_all_plans(network=network)
+                max_gift = await config_store.get_max_gift_amount()
+                sorted_plans = sorted(plans, key=lambda x: x.amount)
+                if sorted_plans:
+                    plan_lines = []
+                    for p in sorted_plans[:12]:
+                        plan_lines.append(
+                            f"• {p.data_amount_display} — ₦{p.amount:,.0f}"
+                        )
+                    plans_list = "\n".join(plan_lines)
+                    return (
+                        f"Here are {network.upper()} data plans:\n\n"
+                        f"{plans_list}\n\n"
+                        f"Tell me which size!"
+                    )
+            except Exception:
+                pass
         return MISSING_DATA_SIZE
 
     target_mb = parsed.data_size_mb
@@ -746,17 +780,22 @@ async def handle_data_purchase(
                     if p is not None
                 ]
 
+    # Select from ALL plans (no pre-filter)
     selected = select_best_plan(plans, target_mb)
     if not selected:
         return f"No data plan available for {network.upper()} right now. Try again."
 
-    # Check gift cap
+    # Enforce gift cap with sarcastic response
     max_gift = await config_store.get_max_gift_amount()
     if selected.amount > max_gift:
-        return (
-            f"That plan costs \u20a6{selected.amount:,.0f} but max is "
-            f"\u20a6{max_gift:,.0f}. Try a smaller size! \U0001f60a"
-        )
+        greedy_responses = [
+            f"😂😂 You want {selected.data_amount_display} for ₦{selected.amount:,.0f}?! This is a GIFT not a data shop o! Max is ₦{max_gift:,.0f} — pick something smaller!",
+            f"Ehn ehn! {selected.data_amount_display} at ₦{selected.amount:,.0f}? Who's the birthday boy here, you or Raqib? 😤😂 ₦{max_gift:,.0f} max!",
+            f"Lol {selected.data_amount_display}?? ₦{selected.amount:,.0f}?! You dey crase 🤣 This is birthday gift not Christmas bonus! Max ₦{max_gift:,.0f} abeg!",
+            f"Na wa for you o! {selected.data_amount_display} (₦{selected.amount:,.0f}) 💀 You want download the whole internet? ₦{max_gift:,.0f} max jare!",
+            f"{selected.data_amount_display} for free?? 😭😭 Your audacity > your data needs! ₦{max_gift:,.0f} max, go pick small!",
+        ]
+        return random.choice(greedy_responses)
 
     # Budget check
     budget_ok = await config_store.increment_spent(selected.amount)
@@ -816,7 +855,7 @@ async def handle_data_purchase(
 
         return (
             f"{selected.label} {network.upper()} data sent to {phone}! \U0001f389\n\n"
-            f"Happy birthday from Raqib! \U0001f382 Tell your friends to come get theirs too!"
+            f"Enjoy! It's Raqib's birthday treat \U0001f382 Tell your friends to come get theirs too!"
         )
 
     except DuplicateInProgressError:

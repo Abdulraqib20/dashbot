@@ -70,21 +70,21 @@ class VTUPlansCache:
         '0908': '9mobile',
     }
 
-    # Network identifier mapping for VTUnaija API
-    # VTUnaija uses integer IDs: 1=MTN, 2=GLO, 3=9mobile, 4=Airtel
+    # Network identifier mapping for VTU API
+    # VTPass uses string names: mtn, glo, 9mobile, airtel
     NETWORK_IDENTIFIERS = {
-        'mtn': ['1'],
-        'glo': ['2'],
-        '9mobile': ['3'],
-        'airtel': ['4'],
+        'mtn': ['mtn'],
+        'glo': ['glo'],
+        '9mobile': ['9mobile'],
+        'airtel': ['airtel'],
     }
 
     # Primary network identifier
     PRIMARY_NETWORK_IDENTIFIER = {
-        'mtn': '1',
-        'glo': '2',
-        '9mobile': '3',
-        'airtel': '4',
+        'mtn': 'mtn',
+        'glo': 'glo',
+        '9mobile': '9mobile',
+        'airtel': 'airtel',
     }
 
 
