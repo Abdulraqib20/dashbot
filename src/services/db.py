@@ -16,32 +16,89 @@ import asyncpg
 logger = logging.getLogger(__name__)
 
 SCHEMA_SQL = """\
+-- ── Users ────────────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS users (
+    id              SERIAL PRIMARY KEY,
+    wa_phone        TEXT NOT NULL UNIQUE,
+    display_name    TEXT,
+    is_qualified    BOOLEAN NOT NULL DEFAULT FALSE,
+    qualified_at    TIMESTAMPTZ,
+    gift_claimed    BOOLEAN NOT NULL DEFAULT FALSE,
+    gift_claimed_at TIMESTAMPTZ,
+    first_seen_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_active_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_users_wa_phone ON users(wa_phone);
+CREATE INDEX IF NOT EXISTS idx_users_qualified ON users(is_qualified);
+
+-- ── Birthday Wishes ──────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS birthday_wishes (
+    id              SERIAL PRIMARY KEY,
+    user_id         INTEGER NOT NULL REFERENCES users(id),
+    wa_phone        TEXT NOT NULL,
+    message_text    TEXT NOT NULL,
+    score           REAL NOT NULL,
+    passed          BOOLEAN NOT NULL,
+    llm_feedback    TEXT,
+    message_id      TEXT,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_wishes_user_id ON birthday_wishes(user_id);
+CREATE INDEX IF NOT EXISTS idx_wishes_wa_phone ON birthday_wishes(wa_phone);
+
+-- ── Transactions ─────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS transactions (
-    id SERIAL PRIMARY KEY,
-    idempotency_key TEXT NOT NULL UNIQUE,
-    operation TEXT NOT NULL,
-    channel TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'pending',
-    sender_phone TEXT,
-    target_phone TEXT NOT NULL,
-    network TEXT NOT NULL,
-    amount REAL,
-    plan_code TEXT,
-    network_identifier TEXT,
-    plan_label TEXT,
-    provider_reference TEXT,
-    error_message TEXT,
-    request_payload TEXT,
-    response_payload TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    completed_at TIMESTAMPTZ,
-    message_id TEXT
+    id                  SERIAL PRIMARY KEY,
+    user_id             INTEGER REFERENCES users(id),
+    idempotency_key     TEXT NOT NULL UNIQUE,
+    operation           TEXT NOT NULL,
+    channel             TEXT NOT NULL,
+    status              TEXT NOT NULL DEFAULT 'pending',
+    sender_phone        TEXT,
+    target_phone        TEXT NOT NULL,
+    network             TEXT NOT NULL,
+    amount              REAL,
+    data_amount_mb      INTEGER,
+    plan_code           TEXT,
+    network_identifier  TEXT,
+    plan_label          TEXT,
+    provider_reference  TEXT,
+    error_message       TEXT,
+    request_payload     TEXT,
+    response_payload    TEXT,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    completed_at        TIMESTAMPTZ,
+    message_id          TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_transactions_status ON transactions(status);
 CREATE INDEX IF NOT EXISTS idx_transactions_target_phone ON transactions(target_phone);
 CREATE INDEX IF NOT EXISTS idx_transactions_created_at ON transactions(created_at);
 CREATE INDEX IF NOT EXISTS idx_transactions_idempotency ON transactions(idempotency_key);
+
+-- ── Giveaway Config (single-row) ────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS giveaway_config (
+    id                      INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    is_active               BOOLEAN NOT NULL DEFAULT TRUE,
+    wish_score_threshold    REAL NOT NULL DEFAULT 0.6,
+    max_gift_amount         REAL NOT NULL DEFAULT 500,
+    total_budget            REAL NOT NULL DEFAULT 50000,
+    total_spent             REAL NOT NULL DEFAULT 0,
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO giveaway_config (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+"""
+
+# Migrations for existing databases that already have the old transactions table.
+# ADD COLUMN IF NOT EXISTS is safe to run repeatedly (PostgreSQL 9.6+).
+MIGRATIONS_SQL = """\
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id);
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS data_amount_mb INTEGER;
+CREATE INDEX IF NOT EXISTS idx_transactions_user_id ON transactions(user_id);
 """
 
 
@@ -61,7 +118,7 @@ class Database:
         self._pool: Optional[asyncpg.Pool] = None
 
     async def init(self) -> None:
-        """Create the connection pool and run migrations."""
+        """Create the connection pool, run schema creation, then migrations."""
         self._pool = await asyncpg.create_pool(
             self.dsn,
             min_size=2,
@@ -70,6 +127,7 @@ class Database:
         )
         async with self._pool.acquire() as conn:
             await conn.execute(SCHEMA_SQL)
+            await conn.execute(MIGRATIONS_SQL)
         logger.info("Database initialized (%s)", self.dsn.split("@")[-1])
 
     @property

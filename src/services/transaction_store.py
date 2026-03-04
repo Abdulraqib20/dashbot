@@ -32,10 +32,12 @@ class TransactionStore:
         target_phone: str,
         network: str,
         amount: Optional[float] = None,
+        data_amount_mb: Optional[int] = None,
         plan_code: Optional[str] = None,
         network_identifier: Optional[str] = None,
         plan_label: Optional[str] = None,
         message_id: Optional[str] = None,
+        user_id: Optional[int] = None,
         context: Optional[dict[str, Any]] = None,
     ) -> Optional[int]:
         """Insert a pending transaction. Returns row ID, or None if duplicate key."""
@@ -44,17 +46,17 @@ class TransactionStore:
                 row = await conn.fetchrow(
                     """
                     INSERT INTO transactions (
-                        idempotency_key, operation, channel, status,
+                        user_id, idempotency_key, operation, channel, status,
                         sender_phone, target_phone, network, amount,
-                        plan_code, network_identifier, plan_label,
+                        data_amount_mb, plan_code, network_identifier, plan_label,
                         message_id, request_payload
-                    ) VALUES ($1, $2, $3, 'pending', $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                    ) VALUES ($1, $2, $3, $4, 'pending', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
                     ON CONFLICT (idempotency_key) DO NOTHING
                     RETURNING id
                     """,
-                    idempotency_key, operation, channel,
+                    user_id, idempotency_key, operation, channel,
                     sender_phone, target_phone, network, amount,
-                    plan_code, network_identifier, plan_label,
+                    data_amount_mb, plan_code, network_identifier, plan_label,
                     message_id,
                     json.dumps(context, ensure_ascii=True) if context else None,
                 )

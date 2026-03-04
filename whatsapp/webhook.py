@@ -13,7 +13,10 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 
 from src.services.db import Database
+from src.services.giveaway_config_store import GiveawayConfigStore
 from src.services.intent_classifier import IntentClassifier, ParsedIntent
+from src.services.user_store import UserStore
+from src.services.wish_store import WishStore
 from src.services.vtunaija_vtu_service import (
     VTUAPIException,
     VTUnaijaVTUService,
@@ -46,9 +49,11 @@ uvicorn_access_logger.addFilter(HealthCheckFilter())
 
 app = FastAPI(
     title="RaqBlitz",
-    version="2.0.0",
+    version="3.0.0",
     description="WhatsApp bot for Raqib's March 29th birthday airtime & data giveaway",
 )
+
+# ── Global Services ──────────────────────────────────────────────────────────
 
 whatsapp_client: Optional[WhatsAppClient] = None
 redis_client: Optional[redis.Redis] = None
@@ -58,93 +63,138 @@ transaction_guard: Optional[TransactionGuard] = None
 intent_classifier: Optional[IntentClassifier] = None
 db: Optional[Database] = None
 transaction_store: Optional[TransactionStore] = None
+user_store: Optional[UserStore] = None
+wish_store: Optional[WishStore] = None
+config_store: Optional[GiveawayConfigStore] = None
 
 _startup_lock = asyncio.Lock()
 _initialized = False
 
 
-# ── Personality & Response Templates ──────────────────────────────────────────
-# RaqBlitz — Raqib's March 29th birthday giveaway bot.
-# Tone: warm, conversational Nigerian English. Professional but friendly.
-# Emojis: max 1-2 per message, placed meaningfully. Never in error states.
+# ── Personality & Response Templates ─────────────────────────────────────────
+# RaqBlitz v3 — warm, fun, Nigerian-flavoured.  Not a robot.
+# Think: your funny friend who's throwing a party and is genuinely excited
+# you showed up.
 
-GREETING_RESPONSES = [
-    "Hey! Welcome to *RaqBlitz* \u2014 Raqib's birthday giveaway.\n\n"
-    "March 29th is the big day, and to celebrate, "
-    "I'm giving out free airtime and data to anyone who asks.\n\n"
-    "Just tell me what you need, like:\n"
-    '\u2022 "Send 200 MTN airtime to 08012345678"\n'
-    '\u2022 "1GB Glo data for 07098765432"\n\n'
-    "No sign-up, no strings. It's a birthday thing \U0001f382",
-]
+GREETING_NEW_USER = (
+    "Yooo, welcome to *RaqBlitz*! \U0001f389\n\n"
+    "So here's the deal — my guy *Raqib* is turning a year older on "
+    "*March 29th*, and he's celebrating by giving away free airtime and data "
+    "to anyone who shows love.\n\n"
+    "All you gotta do is send a *birthday wish* for Raqib — something nice, "
+    "heartfelt, funny, a prayer, a poem, anything from the heart — and once "
+    "your wish vibes right, you unlock a free gift (airtime or data, up to \u20a6500).\n\n"
+    "So go ahead, drop that birthday message! \U0001f382"
+)
+
+GREETING_QUALIFIED = (
+    "Welcome back! \U0001f44b\n\n"
+    "You've already sent your wish (and it was \U0001f525). "
+    "Now just tell me what you want — airtime or data, up to \u20a6500, "
+    "to any Nigerian number.\n\n"
+    'Like: "Send 200 MTN airtime to 08012345678"\n'
+    'Or: "1GB Glo data for 07098765432"'
+)
+
+GREETING_GIFT_CLAIMED = (
+    "Hey hey! \U0001f44b You're back!\n\n"
+    "You've already collected your gift from Raqib's birthday giveaway "
+    "— thanks for celebrating with us!\n\n"
+    "Make sure to spread the word so others can get theirs too. "
+    "Happy birthday Raqib! \U0001f382"
+)
 
 HELP_TEXT = (
-    "*RaqBlitz \u2014 How It Works*\n\n"
-    "Raqib is celebrating his birthday (March 29th) by sending free "
-    "airtime and data to anyone with a Nigerian number.\n\n"
-    "*Airtime*\n"
-    '\u2022 "Send 100 MTN airtime to 08012345678"\n'
-    '\u2022 "200 naira Airtel credit for 07012345678"\n'
-    '\u2022 "Recharge 08181234567 with 500 9mobile"\n\n'
-    "*Data*\n"
-    '\u2022 "1GB MTN data for 08012345678"\n'
-    '\u2022 "Send 500MB Glo to 07098765432"\n'
-    '\u2022 "2GB Airtel data 08031234567"\n\n'
+    "*RaqBlitz \u2014 How It Works* \U0001f389\n\n"
+    "Raqib is celebrating his birthday (March 29th) by giving away "
+    "free airtime and data. Here's how to get yours:\n\n"
+    "*Step 1:* Send a birthday wish for Raqib\n"
+    "Write something nice — \"Happy birthday Raqib!\", a prayer, "
+    "a poem, anything heartfelt.\n\n"
+    "*Step 2:* Get your free gift\n"
+    "Once your wish is accepted, request airtime or data:\n"
+    '\u2022 "Send 200 MTN airtime to 08012345678"\n'
+    '\u2022 "1GB Glo data for 07098765432"\n'
+    '\u2022 "500 naira Airtel credit for 08031234567"\n\n'
     "*Quick tips*\n"
-    "\u2022 Include the phone number and network\n"
-    "\u2022 Airtime: \u20a650 \u2013 \u20a650,000\n"
-    "\u2022 Data: any size (500MB, 1GB, 2GB, etc.)\n"
+    "\u2022 One gift per person (up to \u20a6500)\n"
+    "\u2022 Any Nigerian number, any network\n"
     "\u2022 Just type naturally \u2014 I'll figure it out\n"
 )
 
+WISH_PROMPT_FOR_UNQUALIFIED = (
+    "Hold up! \u270b Before I can send you anything, you gotta show Raqib "
+    "some birthday love first.\n\n"
+    "Send a birthday wish \u2014 could be a prayer, a shoutout, \"happy birthday\", "
+    "a poem, whatever comes from the heart.\n\n"
+    "Once your wish lands, you unlock your free airtime/data! \U0001f381"
+)
+
+GIVEAWAY_PAUSED = (
+    "The giveaway is taking a quick break right now. \u23f8\ufe0f\n\n"
+    "Check back soon \u2014 Raqib's birthday party isn't over yet! \U0001f382"
+)
+
+GIFT_ALREADY_CLAIMED = (
+    "You've already received your birthday gift from Raqib! \U0001f381\n\n"
+    "One gift per person, but hey \u2014 spread the word so your friends "
+    "can get theirs too! \U0001f91d"
+)
+
+BUDGET_EXHAUSTED = (
+    "Oh no \u2014 the giveaway budget is all used up! \U0001f62d\n\n"
+    "Raqib went all out this birthday. Thanks for celebrating with us! \U0001f382"
+)
+
 CONFUSED_RESPONSE = (
-    "I didn't quite catch that. No worries though!\n\n"
-    "To get free airtime or data, just tell me:\n"
-    "\u2022 The amount (e.g. 200 naira or 1GB)\n"
-    "\u2022 The network (MTN, Glo, Airtel, 9mobile)\n"
-    "\u2022 The phone number\n\n"
-    'Example: "Send 500 MTN airtime to 08012345678"\n\n'
-    'Type *help* if you need more examples.'
+    "Hmm, I didn't quite get that \U0001f914\n\n"
+    "If you haven't already, send a *birthday wish for Raqib* to unlock "
+    "your free airtime/data.\n\n"
+    "Or if you're ready to claim, just tell me what you need:\n"
+    '\u2022 "Send 200 MTN airtime to 08012345678"\n'
+    '\u2022 "1GB Glo data for 07098765432"\n\n'
+    "Type *help* for the full guide."
 )
 
 MISSING_PHONE = (
-    "I'll need the phone number to send to.\n\n"
-    "Try again like this:\n"
+    "I'll need a phone number to send to! \U0001f4f1\n\n"
+    "Try again like:\n"
     '\u2022 "Send {amount} {network} airtime to 08012345678"\n'
     '\u2022 "{data} {network} data for 07098765432"'
 )
 
 MISSING_NETWORK = (
-    "Which network should I send to?\n\n"
+    "Which network? \U0001f4f6\n\n"
     "Options: *MTN*, *Glo*, *Airtel*, or *9mobile*\n\n"
     "Just resend your request with the network included."
 )
 
 MISSING_AMOUNT = (
-    "How much airtime would you like?\n\n"
-    "I can send anywhere from \u20a650 to \u20a650,000.\n"
+    "How much airtime do you want? \U0001f4b0\n\n"
+    "Anywhere from \u20a650 to \u20a6500 (that's the birthday gift cap).\n"
     'Just say something like "200 MTN airtime to 08012345678".'
 )
 
 MISSING_DATA_SIZE = (
-    "What data size do you need?\n\n"
+    "What data size do you need? \U0001f4e1\n\n"
     "Options like 500MB, 1GB, 2GB, etc.\n"
     'Just say something like "1GB MTN data for 08012345678".'
 )
 
 NON_TEXT_MESSAGE = (
-    "I can only read text messages for now.\n\n"
-    "Type your airtime or data request and I'll sort it out.\n"
-    'Example: "Send 100 MTN airtime to 08012345678"'
+    "I can only read text messages for now! \U0001f4dd\n\n"
+    "Type out your birthday wish or airtime/data request "
+    "and I'll sort it out."
 )
 
 
-# ── App Lifecycle ─────────────────────────────────────────────────────────────
+# ── App Lifecycle ────────────────────────────────────────────────────────────
 
 @app.on_event("startup")
 async def startup_event() -> None:
     global whatsapp_client, redis_client, vtu_service, plans_cache
-    global transaction_guard, intent_classifier, db, transaction_store, _initialized
+    global transaction_guard, intent_classifier, db, transaction_store
+    global user_store, wish_store, config_store, _initialized
 
     async with _startup_lock:
         if _initialized:
@@ -174,10 +224,13 @@ async def startup_event() -> None:
             logger.warning("Redis unavailable, continuing without: %s", exc)
             redis_client = None
 
-        # Initialize durable transaction store
+        # Database + stores
         db = Database()
         await db.init()
         transaction_store = TransactionStore(db)
+        user_store = UserStore(db)
+        wish_store = WishStore(db)
+        config_store = GiveawayConfigStore(db)
 
         vtu_service = VTUnaijaVTUService()
         plans_cache = VTUPlansCache(redis_client=redis_client, vtu_service=vtu_service)
@@ -192,7 +245,7 @@ async def startup_event() -> None:
             asyncio.create_task(plans_cache.get_all_plans(force_refresh=True))
 
         _initialized = True
-        logger.info("RaqBlitz v2.0 initialized")
+        logger.info("RaqBlitz v3.0 initialized")
 
 
 @app.on_event("shutdown")
@@ -207,15 +260,21 @@ async def shutdown_event() -> None:
     _initialized = False
 
 
-# ── Routes ────────────────────────────────────────────────────────────────────
+# ── Routes ───────────────────────────────────────────────────────────────────
 
 @app.get("/")
 async def root() -> dict:
     return {
         "service": "RaqBlitz",
         "status": "running",
-        "version": "2.0.0",
-        "features": ["llm_intent_classification", "airtime", "data", "plan_cache"],
+        "version": "3.0.0",
+        "features": [
+            "llm_intent_classification",
+            "birthday_wish_scoring",
+            "airtime",
+            "data",
+            "plan_cache",
+        ],
     }
 
 
@@ -237,6 +296,7 @@ async def health_check() -> dict:
             "redis_connected": redis_ok,
             "plans_cache_warmed": cache_warmed,
             "llm_available": bool(intent_classifier and intent_classifier.api_key),
+            "db_connected": bool(db and db._pool),
         },
     }
 
@@ -281,7 +341,7 @@ async def receive_webhook(request: Request):
     return JSONResponse({"status": "ok"})
 
 
-# ── Core Message Processing ──────────────────────────────────────────────────
+# ── Core Message Processing ─────────────────────────────────────────────────
 
 async def process_incoming_message(message: dict[str, Any]) -> None:
     if not whatsapp_client:
@@ -301,7 +361,6 @@ async def process_incoming_message(message: dict[str, Any]) -> None:
     if message_type != "text":
         logger.info("\u2709\ufe0f  USER [%s]: <%s message>", wa_phone, message_type)
         await whatsapp_client.send_text_message(wa_phone, NON_TEXT_MESSAGE)
-        logger.info("\U0001f916 BOT  \u2192 [%s]: %s", wa_phone, NON_TEXT_MESSAGE[:120])
         return
 
     text = str((message.get("text") or {}).get("body", "")).strip()
@@ -314,16 +373,36 @@ async def process_incoming_message(message: dict[str, Any]) -> None:
     logger.info("\U0001f916 BOT  \u2192 [%s]: %s", wa_phone, response[:200])
 
 
-async def handle_message(sender_phone: str, text: str, message_id: Optional[str] = None) -> str:
-    """Route a text message through the LLM intent classifier and execute the appropriate action."""
-    if not intent_classifier:
+async def handle_message(
+    sender_phone: str, text: str, message_id: Optional[str] = None
+) -> str:
+    """Main message router — implements the wish-first giveaway flow."""
+    if not intent_classifier or not user_store or not config_store:
         return CONFUSED_RESPONSE
 
-    parsed = await intent_classifier.classify(text)
-    logger.info("Intent: %s (confidence=%.2f) for message: %s", parsed.intent, parsed.confidence, text[:80])
+    # 1. Get or create user
+    user = await user_store.get_or_create(sender_phone)
+    user_id: int = user["id"]
+    is_qualified: bool = user["is_qualified"]
+    gift_claimed: bool = user["gift_claimed"]
 
+    # 2. Check if giveaway is active
+    giveaway_active = await config_store.is_active()
+
+    # 3. Classify intent
+    parsed = await intent_classifier.classify(text)
+    logger.info(
+        "Intent: %s (confidence=%.2f) user_qualified=%s gift_claimed=%s | %s",
+        parsed.intent, parsed.confidence, is_qualified, gift_claimed, text[:80],
+    )
+
+    # 4. Handle universal intents (work regardless of user state)
     if parsed.intent == "greeting":
-        return GREETING_RESPONSES[0]
+        if gift_claimed:
+            return GREETING_GIFT_CLAIMED
+        if is_qualified:
+            return GREETING_QUALIFIED
+        return GREETING_NEW_USER
 
     if parsed.intent == "help":
         return HELP_TEXT
@@ -331,41 +410,165 @@ async def handle_message(sender_phone: str, text: str, message_id: Optional[str]
     if parsed.intent == "balance_check":
         return await handle_balance_check()
 
+    # 5. Giveaway paused?
+    if not giveaway_active:
+        return GIVEAWAY_PAUSED
+
+    # 6. User has already claimed their gift
+    if gift_claimed:
+        return GIFT_ALREADY_CLAIMED
+
+    # 7. User NOT yet qualified — must send a birthday wish first
+    if not is_qualified:
+        if parsed.intent == "birthday_wish":
+            return await handle_birthday_wish(user_id, sender_phone, text, message_id)
+
+        # They tried to request airtime/data without wishing first
+        if parsed.intent in ("airtime_purchase", "data_purchase"):
+            return WISH_PROMPT_FOR_UNQUALIFIED
+
+        # Anything else from an unqualified user — nudge toward wishing
+        return (
+            "I see you! \U0001f440 But before anything else, send a *birthday wish* "
+            "for Raqib to unlock your free airtime/data.\n\n"
+            "Just type something from the heart \u2014 \"Happy birthday Raqib!\", "
+            "a prayer, a poem, whatever feels right. \U0001f382"
+        )
+
+    # 8. User IS qualified — handle their gift request
     if parsed.intent == "airtime_purchase":
-        return await handle_airtime_purchase(sender_phone, parsed, message_id=message_id)
+        return await handle_airtime_purchase(user_id, sender_phone, parsed, message_id)
 
     if parsed.intent == "data_purchase":
-        return await handle_data_purchase(sender_phone, parsed, message_id=message_id)
+        return await handle_data_purchase(user_id, sender_phone, parsed, message_id)
+
+    if parsed.intent == "birthday_wish":
+        # Already qualified — thank them but remind about claiming
+        return (
+            "Aww, another wish! Raqib says thank you! \U0001f970\n\n"
+            "You're already qualified \u2014 go ahead and claim your gift!\n"
+            'Just tell me like: "Send 200 MTN airtime to 08012345678" '
+            'or "1GB Glo data for 07098765432"'
+        )
 
     return CONFUSED_RESPONSE
 
 
-# ── Purchase Handlers ─────────────────────────────────────────────────────────
+# ── Birthday Wish Handler ────────────────────────────────────────────────────
+
+async def handle_birthday_wish(
+    user_id: int,
+    sender_phone: str,
+    wish_text: str,
+    message_id: Optional[str] = None,
+) -> str:
+    """Score a birthday wish and qualify the user if it passes."""
+    if not intent_classifier or not wish_store or not user_store or not config_store:
+        return "Something went wrong. Try again in a moment."
+
+    # Get the threshold
+    threshold = await config_store.get_wish_threshold()
+
+    # Score the wish
+    wish_result = await intent_classifier.score_wish(wish_text)
+    passed = wish_result.score >= threshold
+
+    # Record the attempt
+    await wish_store.record_wish(
+        user_id=user_id,
+        wa_phone=sender_phone,
+        message_text=wish_text,
+        score=wish_result.score,
+        passed=passed,
+        llm_feedback=wish_result.feedback,
+        message_id=message_id,
+    )
+
+    logger.info(
+        "Wish scored: %.2f (threshold=%.2f, passed=%s) for user %s",
+        wish_result.score, threshold, passed, sender_phone,
+    )
+
+    if passed:
+        # Qualify the user!
+        await user_store.qualify(user_id)
+
+        feedback = wish_result.feedback or "That was beautiful!"
+        return (
+            f"{feedback} \U0001f389\n\n"
+            f"You're in! Raqib appreciates the love.\n\n"
+            f"Now for your gift \u2014 tell me what you'd like:\n"
+            f"\u2022 Airtime (up to \u20a6500) to any Nigerian number\n"
+            f"\u2022 Data (up to \u20a6500 worth) to any Nigerian number\n\n"
+            f'Just say something like "Send 200 MTN airtime to 08012345678" '
+            f'or "1GB Glo data for 07098765432" \U0001f381'
+        )
+
+    # Didn't pass — encourage retry
+    attempt_count = await wish_store.count_attempts(user_id)
+    feedback = wish_result.feedback or "Try something more heartfelt!"
+
+    if attempt_count <= 1:
+        return (
+            f"{feedback}\n\n"
+            f"I need a proper birthday wish for Raqib to let you through! "
+            f"A prayer, a shoutout, \"happy birthday\" \u2014 make it real. \U0001f60a"
+        )
+    elif attempt_count <= 3:
+        return (
+            f"{feedback}\n\n"
+            f"You've tried {attempt_count} times \u2014 you're close! "
+            f"Just send Raqib a genuine birthday message and you're in. \U0001f4aa"
+        )
+    else:
+        return (
+            f"{feedback}\n\n"
+            f"Okay {attempt_count} attempts so far! Here's a tip: just say "
+            f"\"Happy birthday Raqib, wishing you the best\" and you'll be golden. \U0001f31f"
+        )
+
+
+# ── Purchase Handlers ────────────────────────────────────────────────────────
 
 async def handle_airtime_purchase(
-    sender_phone: str, parsed: ParsedIntent, message_id: Optional[str] = None
+    user_id: int,
+    sender_phone: str,
+    parsed: ParsedIntent,
+    message_id: Optional[str] = None,
 ) -> str:
-    if not vtu_service:
-        return "Airtime service is temporarily unavailable. Please try again shortly."
+    if not vtu_service or not config_store or not user_store:
+        return "Airtime service is temporarily unavailable. Try again shortly."
 
     if parsed.amount is None:
         return MISSING_AMOUNT
 
     amount = parsed.amount
-    if amount < 50 or amount > 50000:
-        return "Airtime amount must be between \u20a650 and \u20a650,000."
+    max_gift = await config_store.get_max_gift_amount()
+    if amount > max_gift:
+        return (
+            f"The birthday gift cap is \u20a6{max_gift:,.0f} per person.\n"
+            f"Try a smaller amount! \U0001f60a"
+        )
+    if amount < 50:
+        return "Minimum airtime is \u20a650. Try a bit more!"
 
     phone = parsed.phone or sender_phone
     phone = normalize_phone_number(phone)
     if not validate_phone_number(phone):
-        return MISSING_PHONE.format(amount=f"₦{int(amount)}", network=parsed.network or "MTN",
-                                     data="1GB")
+        return MISSING_PHONE.format(
+            amount=f"\u20a6{int(amount)}", network=parsed.network or "MTN", data="1GB"
+        )
 
     network = parsed.network
     if not network and plans_cache:
         network = plans_cache.detect_network_from_phone(phone)
     if not network:
         return MISSING_NETWORK
+
+    # Budget check
+    budget_ok = await config_store.increment_spent(amount)
+    if not budget_ok:
+        return BUDGET_EXHAUSTED
 
     try:
         payload_signature = {
@@ -386,7 +589,12 @@ async def handle_airtime_purchase(
             result = await transaction_guard.run(
                 operation="airtime_purchase",
                 idempotency_key=resolved_key,
-                context={"channel": "whatsapp", "message_id": message_id, **payload_signature},
+                context={
+                    "channel": "whatsapp",
+                    "message_id": message_id,
+                    "user_id": user_id,
+                    **payload_signature,
+                },
                 executor=lambda: vtu_service.purchase_airtime(
                     mobile_number=phone, amount=amount, network=network,
                 ),
@@ -401,36 +609,48 @@ async def handle_airtime_purchase(
 
         if from_cache:
             return (
-                f"This airtime was already sent!\n\n"
-                f"Network: {network.upper()}\n"
-                f"Phone: {phone}\n"
-                f"Amount: \u20a6{amount:,.0f}\n"
-                f"Ref: {tx_ref}"
+                f"This airtime was already sent! \u2705\n\n"
+                f"\u2022 Network: {network.upper()}\n"
+                f"\u2022 Phone: {phone}\n"
+                f"\u2022 Amount: \u20a6{amount:,.0f}\n"
+                f"\u2022 Ref: {tx_ref}"
             )
 
+        # Mark gift as claimed
+        await user_store.claim_gift(user_id)
+
         return (
-            f"Done! Airtime sent successfully \U0001f389\n\n"
-            f"Network: {network.upper()}\n"
-            f"Phone: {phone}\n"
-            f"Amount: \u20a6{amount:,.0f}\n"
-            f"Ref: {tx_ref}\n\n"
-            f"Happy birthday from Raqib!"
+            f"Boom! Airtime sent! \U0001f389\U0001f389\n\n"
+            f"\u2022 Network: {network.upper()}\n"
+            f"\u2022 Phone: {phone}\n"
+            f"\u2022 Amount: \u20a6{amount:,.0f}\n"
+            f"\u2022 Ref: {tx_ref}\n\n"
+            f"That's your birthday gift from Raqib \u2014 enjoy! \U0001f382\n"
+            f"Spread the word so others can get theirs too!"
         )
 
     except DuplicateInProgressError:
-        return "Your airtime request is already being processed. Hang tight."
+        return "Hold tight \u2014 your airtime request is already being processed! \u23f3"
     except VTUAPIException as exc:
-        return f"Airtime request failed: {exc}"
+        # Refund the budget since it failed
+        with suppress(Exception):
+            await config_store.increment_spent(-amount)
+        return f"Airtime request failed: {exc}\nTry again in a moment."
     except Exception:
         logger.exception("Unexpected airtime execution error")
-        return "Something went wrong. Please try again in a moment."
+        with suppress(Exception):
+            await config_store.increment_spent(-amount)
+        return "Something went wrong. Try again in a moment."
 
 
 async def handle_data_purchase(
-    sender_phone: str, parsed: ParsedIntent, message_id: Optional[str] = None
+    user_id: int,
+    sender_phone: str,
+    parsed: ParsedIntent,
+    message_id: Optional[str] = None,
 ) -> str:
-    if not vtu_service or not plans_cache:
-        return "Data service is temporarily unavailable. Please try again shortly."
+    if not vtu_service or not plans_cache or not config_store or not user_store:
+        return "Data service is temporarily unavailable. Try again shortly."
 
     if parsed.data_size_mb is None:
         return MISSING_DATA_SIZE
@@ -440,8 +660,9 @@ async def handle_data_purchase(
     phone = parsed.phone or sender_phone
     phone = normalize_phone_number(phone)
     if not validate_phone_number(phone):
-        return MISSING_PHONE.format(amount="", network=parsed.network or "MTN",
-                                     data=f"{target_mb}MB")
+        return MISSING_PHONE.format(
+            amount="", network=parsed.network or "MTN", data=f"{target_mb}MB"
+        )
 
     network = parsed.network or plans_cache.detect_network_from_phone(phone)
     if not network:
@@ -461,7 +682,20 @@ async def handle_data_purchase(
 
     selected = select_best_plan(plans, target_mb)
     if not selected:
-        return f"No data plan available for {network.upper()} right now. Please try again."
+        return f"No data plan available for {network.upper()} right now. Try again."
+
+    # Check gift cap
+    max_gift = await config_store.get_max_gift_amount()
+    if selected.amount > max_gift:
+        return (
+            f"That plan costs \u20a6{selected.amount:,.0f} but the birthday gift cap "
+            f"is \u20a6{max_gift:,.0f}. Try a smaller data size! \U0001f60a"
+        )
+
+    # Budget check
+    budget_ok = await config_store.increment_spent(selected.amount)
+    if not budget_ok:
+        return BUDGET_EXHAUSTED
 
     try:
         payload_signature = {
@@ -483,7 +717,12 @@ async def handle_data_purchase(
             result = await transaction_guard.run(
                 operation="data_purchase",
                 idempotency_key=resolved_key,
-                context={"channel": "whatsapp", "message_id": message_id, **payload_signature},
+                context={
+                    "channel": "whatsapp",
+                    "message_id": message_id,
+                    "user_id": user_id,
+                    **payload_signature,
+                },
                 executor=lambda: vtu_service.purchase_data(
                     mobile_number=phone,
                     plan_code=selected.plan_code,
@@ -502,31 +741,39 @@ async def handle_data_purchase(
 
         if from_cache:
             return (
-                f"This data was already sent!\n\n"
-                f"Network: {network.upper()}\n"
-                f"Phone: {phone}\n"
-                f"Plan: {selected.label}\n"
-                f"Cost: \u20a6{selected.amount:,.0f}\n"
-                f"Ref: {tx_ref}"
+                f"This data was already sent! \u2705\n\n"
+                f"\u2022 Network: {network.upper()}\n"
+                f"\u2022 Phone: {phone}\n"
+                f"\u2022 Plan: {selected.label}\n"
+                f"\u2022 Cost: \u20a6{selected.amount:,.0f}\n"
+                f"\u2022 Ref: {tx_ref}"
             )
 
+        # Mark gift as claimed
+        await user_store.claim_gift(user_id)
+
         return (
-            f"Done! Data sent successfully \U0001f389\n\n"
-            f"Network: {network.upper()}\n"
-            f"Phone: {phone}\n"
-            f"Plan: {selected.label}\n"
-            f"Cost: \u20a6{selected.amount:,.0f}\n"
-            f"Ref: {tx_ref}\n\n"
-            f"Happy birthday from Raqib!"
+            f"Boom! Data sent! \U0001f389\U0001f389\n\n"
+            f"\u2022 Network: {network.upper()}\n"
+            f"\u2022 Phone: {phone}\n"
+            f"\u2022 Plan: {selected.label}\n"
+            f"\u2022 Cost: \u20a6{selected.amount:,.0f}\n"
+            f"\u2022 Ref: {tx_ref}\n\n"
+            f"That's your birthday gift from Raqib \u2014 enjoy! \U0001f382\n"
+            f"Spread the word so others can get theirs too!"
         )
 
     except DuplicateInProgressError:
-        return "Your data request is already being processed. Hang tight."
+        return "Hold tight \u2014 your data request is already being processed! \u23f3"
     except VTUAPIException as exc:
-        return f"Data request failed: {exc}"
+        with suppress(Exception):
+            await config_store.increment_spent(-selected.amount)
+        return f"Data request failed: {exc}\nTry again in a moment."
     except Exception:
         logger.exception("Unexpected data execution error")
-        return "Something went wrong. Please try again in a moment."
+        with suppress(Exception):
+            await config_store.increment_spent(-selected.amount)
+        return "Something went wrong. Try again in a moment."
 
 
 async def handle_balance_check() -> str:
@@ -535,7 +782,7 @@ async def handle_balance_check() -> str:
     try:
         info = await vtu_service.get_balance()
         balance = info.get("balance", 0)
-        return f"RaqBlitz Giveaway Balance: \u20a6{balance:,.2f}"
+        return f"RaqBlitz Giveaway Balance: \u20a6{balance:,.2f} \U0001f4b0"
     except Exception:
         logger.exception("Balance check failed")
         return "Couldn't check balance right now. Try again shortly."
