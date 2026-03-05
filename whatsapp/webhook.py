@@ -96,10 +96,9 @@ _initialized = False
 # Think: that one friend who talks fast and keeps it real.
 
 GREETING_NEW_USER = (
-    "*DashBot* on duty!\n\n"
-    "You came for free data? I rate the hustle. \U0001f602\n\n"
-    # "But no be by entitlement sha \U0001f60c\n\n"
-    "My guy, *Raqib*, dey do birthday giveaway *March 29*.\n\n"
+    "Hey, I'm *DashBot*!\n\n"
+    "You came for free data abi? I rate the hustle. \U0001f602\n\n"
+    "My guy, *Raqib*, dey do birthday giveaway for *March 29*.\n\n"
     "Wish am first.\n"
     "No wish = no shishi. \U0001f381"
 )
@@ -129,15 +128,21 @@ GIVEAWAY_PAUSED = (
     "Check back soon!"
 )
 
+# GIFT_ALREADY_CLAIMED = (
+#     "You don collect your gift already nau! \U0001f381\n\n"
+#     "Omo you calm down, no be buffet line \U0001f602\n\n"
+#     "One person, one gift. Rest abeg."
+# )
+
 GIFT_ALREADY_CLAIMED = (
-    "You don collect your gift already nau! \U0001f381\n"
-    "Omo calm down, no be buffet line \U0001f602\n"
-    "One person, one gift. Rest."
+    "No be Gadus be this?! 👀\n\n"
+    "You don collect your gift already nau! \U0001f381\n\n"
+    "One person, one gift. Rest abeg."
 )
 
 BUDGET_EXHAUSTED = (
     "Ahh, vault don empty \U0001f62d\n"
-    "Budget don burn finish.\n"
+    "Money don burn finish.\n"
     "Giveaway don finish."
 )
 

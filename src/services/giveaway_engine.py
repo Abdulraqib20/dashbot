@@ -135,12 +135,17 @@ class GiveawayEngine:
             return []
 
     @staticmethod
-    def get_overclaim_roast(requested: float, actual_tier: int) -> str:
+    def get_overclaim_roast(
+        requested: float,
+        actual_tier: int,
+        requested_item: Optional[str] = None,
+    ) -> str:
         """Return a hilarious roast when user asks above their tier."""
+        ask_text = requested_item or f"₦{requested:,.0f}"
         roasts = [
             (
-                f"LMAOO \u20a6{requested:,.0f}?? Who told you that's your allocation? \U0001f62d\n\n"
-                f"Your reward is *\u20a6{actual_tier:,}*. Take it or leave it fam! \U0001f480\n\n"
+                f"LMAOO {ask_text}?? Who told you that's your reward? \U0001f62d\n\n"
+                f"DashBot gave you *\u20a6{actual_tier:,}*. Take it or leave it fam! \U0001f480\n\n"
                 "Airtime or data? Pick one and tell me the number!"
             ),
             (
@@ -149,23 +154,23 @@ class GiveawayEngine:
                 "Airtime or data? Just say the word!"
             ),
             (
-                f"Hahaha! The audacity \U0001f64f You dey request \u20a6{requested:,.0f} "
+                f"Hahaha! The audacity \U0001f64f You dey request {ask_text} "
                 f"like say na your birthday \U0001f480\n\n"
-                f"Your tier is *\u20a6{actual_tier:,}*. Quick quick, airtime or data? \u26a1"
+                f"DashBot assigned you *\u20a6{actual_tier:,}*. Quick quick, airtime or data? \u26a1"
+            ),
+            # (
+            #     f"Bros/Sis you no well o \U0001f602 {ask_text}!!\n\n"
+            #     f"If DashBot had that kind money I no go still dey here \U0001f62d\n"
+            #     f"Your allocation na *\u20a6{actual_tier:,}*. What you want? \U0001f4b8"
+            # ),
+            (
+                f"{ask_text}?! \U0001f602\U0001f602\U0001f602\n"
+                f"No be only you dey chop giveaway ejeh!\n\n"
+                f"You got *\u20a6{actual_tier:,}* from DashBot. Airtime or data? \U0001f381"
             ),
             (
-                f"Bros/Sis you no well o \U0001f602 \u20a6{requested:,.0f}!!\n\n"
-                f"If DashBot had that kind money I no go still dey here \U0001f62d\n"
-                f"Your allocation na *\u20a6{actual_tier:,}*. What you want? \U0001f4b8"
-            ),
-            (
-                f"\u20a6{requested:,.0f}?! \U0001f602\U0001f602\U0001f602\n"
-                f"Na birthday gift not salary o!\n\n"
-                f"You get *\u20a6{actual_tier:,}* to spend. Airtime or data? \U0001f381"
-            ),
-            (
-                f"Chai! \u20a6{requested:,.0f} ke? You think say Raqib dey print money? \U0001f5a8\ufe0f\U0001f480\n\n"
-                f"Your reward na *\u20a6{actual_tier:,}*. Manage am! \U0001f602\n\n"
+                f"Chai! {ask_text} ke? You think say Raqib dey print money? \U0001f5a8\ufe0f\U0001f480\n\n"
+                f"Your reward na *\u20a6{actual_tier:,}* from DashBot. Manage am! \U0001f602\n\n"
                 "Tell me: airtime or data, and which number?"
             ),
         ]
