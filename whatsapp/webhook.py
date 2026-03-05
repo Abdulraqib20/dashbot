@@ -97,8 +97,8 @@ _initialized = False
 
 GREETING_NEW_USER = (
     "*DashBot* on duty!\n\n"
-    "You came for free data? I rate the hustle. \U0001f602\n"
-    "But no be by entitlement sha \U0001f60c\n\n"
+    "You came for free data? I rate the hustle. \U0001f602\n\n"
+    # "But no be by entitlement sha \U0001f60c\n\n"
     "My guy, *Raqib*, dey do birthday giveaway *March 29*.\n\n"
     "Wish am first.\n"
     "No wish = no shishi. \U0001f381"
