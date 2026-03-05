@@ -696,7 +696,7 @@ async def handle_birthday_wish(
 
     if score >= unlock_threshold:
         try:
-            tier = await giveaway_engine.assign_tier()
+            tier = await giveaway_engine.assign_tier(score)
         except RuntimeError:
             logger.exception("Tier assignment failed for user %s", sender_phone)
             return "Something went wrong. Try again in a moment."

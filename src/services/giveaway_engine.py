@@ -18,28 +18,52 @@ logger = logging.getLogger(__name__)
 
 REWARD_SCORE_THRESHOLD = 0.85
 
+SCORE_TIER_BRACKETS: list[tuple[float, list[int]]] = [
+    (0.95, [300, 500]),
+    (0.90, [200, 300]),
+    (0.85, [100, 200]),
+]
+
 
 class GiveawayEngine:
     def __init__(self, database: Database) -> None:
         self.db = database
 
-    async def assign_tier(self) -> Optional[int]:
-        """Pick a random tier weighted by remaining inventory, atomically decrement.
+    def _eligible_tiers_for_score(self, score: float) -> list[int]:
+        """Return the tier amounts a given score qualifies for, best bracket first."""
+        for threshold, tiers in SCORE_TIER_BRACKETS:
+            if score >= threshold:
+                return tiers
+        return [t for _, t in SCORE_TIER_BRACKETS for t in t]
+
+    async def assign_tier(self, score: float = 0.85) -> Optional[int]:
+        """Pick a random tier weighted by remaining inventory, scoped by score bracket.
+
+        Higher scores draw from better tier pools. If the preferred pool is
+        exhausted, falls back to lower tiers so no one leaves empty-handed.
 
         Returns the tier amount (e.g. 200) or None if all tiers are depleted.
-        Uses a single atomic UPDATE with random selection to prevent races.
         """
         try:
             async with self.db.pool.acquire() as conn:
-                rows = await conn.fetch(
+                all_rows = await conn.fetch(
                     "SELECT tier_amount, remaining_count FROM tier_inventory "
                     "WHERE remaining_count > 0"
                 )
-                if not rows:
+                if not all_rows:
                     return None
 
-                tiers = [(r["tier_amount"], r["remaining_count"]) for r in rows]
-                amounts, weights = zip(*tiers)
+                available = {r["tier_amount"]: r["remaining_count"] for r in all_rows}
+                eligible = self._eligible_tiers_for_score(score)
+
+                # Try preferred bracket first
+                pool = [(t, available[t]) for t in eligible if t in available]
+
+                # Fallback: if preferred bracket is empty, draw from any remaining tier
+                if not pool:
+                    pool = [(r["tier_amount"], r["remaining_count"]) for r in all_rows]
+
+                amounts, weights = zip(*pool)
                 chosen = random.choices(amounts, weights=weights, k=1)[0]
 
                 result = await conn.fetchrow(
@@ -50,10 +74,10 @@ class GiveawayEngine:
                     chosen,
                 )
                 if result:
-                    logger.info("Tier ₦%d assigned (inventory decremented)", chosen)
+                    logger.info("Tier ₦%d assigned (score=%.2f, bracket=%s)", chosen, score, eligible)
                     return chosen
 
-                # Race: someone grabbed it between SELECT and UPDATE — retry once
+                # Race: someone grabbed it between SELECT and UPDATE — fallback
                 fallback = await conn.fetchrow(
                     "UPDATE tier_inventory "
                     "SET remaining_count = remaining_count - 1 "
@@ -65,7 +89,7 @@ class GiveawayEngine:
                 )
                 if fallback:
                     assigned = fallback["tier_amount"]
-                    logger.info("Tier ₦%d assigned (fallback)", assigned)
+                    logger.info("Tier ₦%d assigned (fallback, score=%.2f)", assigned, score)
                     return assigned
 
                 return None
