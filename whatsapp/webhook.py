@@ -5,6 +5,7 @@ import hmac
 import hashlib
 import json
 import logging
+import os
 import random
 import re
 from contextlib import suppress
@@ -460,6 +461,18 @@ OFF_TOPIC_RESPONSES = [
     "I just give out free airtime/data for Raqib's birthday. Wish him happy birthday to start!",
 ]
 
+BANTER_RECOVERY_RESPONSES = [
+    "Na bait-and-roast game jare \U0001f62d\n\n"
+    "No vex. Your unlocked cap na *\u20a6{tier:,}*.\n"
+    "Pick airtime or data and send number make I run am.",
+    "You got pranked small, no lie \U0001f602\n\n"
+    "But your real ticket still dey: *\u20a6{tier:,}*.\n"
+    "Say airtime/data + number and we move.",
+    "DashBot dey do cruise but no be fraud \U0001f605\n\n"
+    "Your level for this round na *\u20a6{tier:,}*.\n"
+    "Airtime or data? Drop am with number now.",
+]
+
 # Sarcastic responses when someone insults or disrespects Raqib
 RAQIB_DEFENSE_RESPONSES = [
     "Omo watch your mouth o! \U0001f624 Raqib is out here giving FREE airtime on his birthday "
@@ -478,6 +491,7 @@ RAQIB_DEFENSE_RESPONSES = [
 # ── Conversation Context (Redis-backed, last 3 exchanges) ──────────────────
 
 CONVO_TTL = 600  # 10 minutes
+PURCHASE_CONTEXT_TTL = 1800  # 30 minutes
 
 async def _get_convo_context(wa_phone: str) -> list[dict[str, str]]:
     """Retrieve recent conversation history for this user from Redis."""
@@ -509,6 +523,123 @@ async def _save_convo_context(
         pass
 
 
+async def _get_purchase_context(wa_phone: str) -> dict[str, Any]:
+    if not redis_client:
+        return {}
+    try:
+        key = f"purchase_ctx:{wa_phone}"
+        raw = await redis_client.get(key)
+        if raw:
+            data = json.loads(raw)
+            if isinstance(data, dict):
+                return data
+    except Exception:
+        pass
+    return {}
+
+
+async def _save_purchase_context(wa_phone: str, payload: dict[str, Any]) -> None:
+    if not redis_client:
+        return
+    try:
+        key = f"purchase_ctx:{wa_phone}"
+        await redis_client.set(key, json.dumps(payload), ex=PURCHASE_CONTEXT_TTL)
+    except Exception:
+        pass
+
+
+def _is_reward_banter(text_lower: str) -> bool:
+    complaint_terms = {
+        "prank", "pranked", "bait", "fraud", "scam", "deceive", "deceived",
+        "trick", "tricked", "lie", "lied", "broke",
+    }
+    reward_terms = {
+        "reward", "tier", "amount", "airtime", "data", "plan", "naira", "gb", "mb",
+    }
+    has_complaint = any(term in text_lower for term in complaint_terms)
+    has_reward_context = any(term in text_lower for term in reward_terms)
+    return has_complaint and has_reward_context
+
+
+def _looks_like_phone_correction(text_lower: str, has_phone: bool) -> bool:
+    if not has_phone:
+        return False
+    correction_cues = [
+        "sorry send",
+        "send am to",
+        "send it to",
+        "send to",
+        "wrong number",
+        "change number",
+        "use this number",
+    ]
+    return any(cue in text_lower for cue in correction_cues)
+
+
+def _apply_airtime_context_hints(
+    parsed: ParsedIntent,
+    text: str,
+    purchase_context: dict[str, Any],
+) -> ParsedIntent:
+    if purchase_context.get("kind") != "airtime":
+        return parsed
+
+    has_phone = bool(parsed.phone)
+    is_phone_correction = _looks_like_phone_correction(text.lower(), has_phone)
+
+    if parsed.network is None:
+        ctx_network = purchase_context.get("network")
+        if isinstance(ctx_network, str):
+            parsed.network = ctx_network
+
+    if parsed.amount is None and (is_phone_correction or parsed.phone is None):
+        ctx_amount = purchase_context.get("amount")
+        if isinstance(ctx_amount, (int, float)) and 50 <= float(ctx_amount) <= 50000:
+            parsed.amount = float(ctx_amount)
+
+    return parsed
+
+
+def _apply_data_context_hints(
+    parsed: ParsedIntent,
+    text: str,
+    purchase_context: dict[str, Any],
+) -> ParsedIntent:
+    if purchase_context.get("kind") != "data":
+        return parsed
+
+    has_phone = bool(parsed.phone)
+    is_phone_correction = _looks_like_phone_correction(text.lower(), has_phone)
+
+    if parsed.network is None:
+        ctx_network = purchase_context.get("network")
+        if isinstance(ctx_network, str):
+            parsed.network = ctx_network
+
+    if parsed.data_size_mb is None and (is_phone_correction or parsed.phone is None):
+        ctx_size = purchase_context.get("data_size_mb")
+        if isinstance(ctx_size, int) and ctx_size > 0:
+            parsed.data_size_mb = ctx_size
+
+    return parsed
+
+
+def _resolve_delivery_phone(phone: str) -> str:
+    if not vtu_service or not getattr(vtu_service, "is_sandbox", False):
+        return phone
+
+    sandbox_phone = normalize_phone_number(
+        os.getenv("VTPASS_SANDBOX_TEST_PHONE", "08011111111").strip()
+    )
+    if not validate_phone_number(sandbox_phone):
+        logger.warning("Invalid VTPASS_SANDBOX_TEST_PHONE=%s; using user phone %s", sandbox_phone, phone)
+        return phone
+
+    if phone != sandbox_phone:
+        logger.info("Sandbox mode override: target_phone=%s -> %s", phone, sandbox_phone)
+    return sandbox_phone
+
+
 async def handle_message(
     sender_phone: str,
     text: str,
@@ -530,6 +661,7 @@ async def handle_message(
     is_admin: bool = user.get("is_admin", False)
     reward_tier: Optional[int] = user.get("reward_tier")
     name: Optional[str] = user.get("display_name") or display_name
+    purchase_context = await _get_purchase_context(sender_phone)
 
     # ── Admin slash commands (before intent classification) ──
     text_stripped = text.strip().lower()
@@ -598,6 +730,9 @@ async def handle_message(
         return await handle_balance_check()
 
     if parsed.intent == "off_topic":
+        if reward_tier and _is_reward_banter(text.lower()):
+            return random.choice(BANTER_RECOVERY_RESPONSES).format(tier=reward_tier)
+
         # Check if user is insulting/disrespecting Raqib
         text_lower = text.lower()
         insult_words = [
@@ -642,12 +777,14 @@ async def handle_message(
     # 8. User HAS a reward tier — handle their gift request (bait-and-roast)
     if parsed.intent == "airtime_purchase":
         return await handle_airtime_purchase(
-            user_id, sender_phone, parsed, message_id, reward_tier=reward_tier,
+            user_id, sender_phone, parsed, message_id, text=text,
+            reward_tier=reward_tier, purchase_context=purchase_context,
         )
 
     if parsed.intent == "data_purchase":
         return await handle_data_purchase(
             user_id, sender_phone, parsed, message_id, text=text, reward_tier=reward_tier,
+            purchase_context=purchase_context,
         )
 
     if parsed.intent == "birthday_wish":
@@ -757,10 +894,15 @@ async def handle_airtime_purchase(
     sender_phone: str,
     parsed: ParsedIntent,
     message_id: Optional[str] = None,
+    text: str = "",
     reward_tier: Optional[int] = None,
+    purchase_context: Optional[dict[str, Any]] = None,
 ) -> str:
     if not vtu_service or not config_store or not user_store:
         return random.choice(VTU_ERROR_RESPONSES)
+
+    if purchase_context:
+        parsed = _apply_airtime_context_hints(parsed, text, purchase_context)
 
     if parsed.amount is None:
         airtime_options = [
@@ -801,6 +943,20 @@ async def handle_airtime_purchase(
     if not network:
         return MISSING_NETWORK
 
+    delivery_phone = _resolve_delivery_phone(phone)
+
+    await _save_purchase_context(
+        sender_phone,
+        {
+            "kind": "airtime",
+            "amount": float(amount),
+            "network": network,
+            "phone": phone,
+            "delivery_phone": delivery_phone,
+            "saved_at": datetime.utcnow().isoformat(),
+        },
+    )
+
     reservation = await user_store.reserve_gift_claim(user_id)
     if reservation == "already_claimed":
         return GIFT_ALREADY_CLAIMED
@@ -826,7 +982,7 @@ async def handle_airtime_purchase(
     try:
         payload_signature = {
             "sender_phone": sender_phone,
-            "target_phone": phone,
+            "target_phone": delivery_phone,
             "network": network,
             "amount": amount,
         }
@@ -849,12 +1005,12 @@ async def handle_airtime_purchase(
                     **payload_signature,
                 },
                 executor=lambda: vtu_service.purchase_airtime(
-                    mobile_number=phone, amount=amount, network=network,
+                    mobile_number=delivery_phone, amount=amount, network=network,
                 ),
             )
         else:
             result = await vtu_service.purchase_airtime(
-                mobile_number=phone, amount=amount, network=network,
+                mobile_number=delivery_phone, amount=amount, network=network,
             )
 
         from_cache = bool(result.get("_from_idempotency_cache"))
@@ -864,7 +1020,7 @@ async def handle_airtime_purchase(
                 await user_store.finalize_gift_claim(user_id)
             return (
                 f"This airtime was already sent! \u2705\n"
-                f"\u20a6{amount:,.0f} {network.upper()} to {phone}"
+                f"\u20a6{amount:,.0f} {network.upper()} to {delivery_phone}"
             )
 
         with suppress(Exception):
@@ -873,7 +1029,7 @@ async def handle_airtime_purchase(
             await user_store.finalize_gift_claim(user_id)
 
         return (
-            f"\u20a6{amount:,.0f} {network.upper()} airtime sent to {phone}! \U0001f389\n\n"
+            f"\u20a6{amount:,.0f} {network.upper()} airtime sent to {delivery_phone}! \U0001f389\n\n"
             f"Enjoy! It's Raqib's birthday treat \U0001f382 Tell your friends to come get theirs too!"
         )
 
@@ -900,9 +1056,13 @@ async def handle_data_purchase(
     message_id: Optional[str] = None,
     text: str = "",
     reward_tier: Optional[int] = None,
+    purchase_context: Optional[dict[str, Any]] = None,
 ) -> str:
     if not vtu_service or not plans_cache or not config_store or not user_store:
         return random.choice(VTU_ERROR_RESPONSES)
+
+    if purchase_context:
+        parsed = _apply_data_context_hints(parsed, text, purchase_context)
 
     _bare = text.strip().lower()
     _bare_networks = {"mtn", "glo", "airtel", "9mobile", "etisalat", "9mob"}
@@ -954,6 +1114,7 @@ async def handle_data_purchase(
         return MISSING_PHONE.format(
             amount="", network=parsed.network or "MTN", data=f"{target_mb}MB"
         )
+    delivery_phone = _resolve_delivery_phone(phone)
 
     network = parsed.network or plans_cache.detect_network_from_phone(phone)
     if not network:
@@ -1032,6 +1193,21 @@ async def handle_data_purchase(
             requested_item=f"{selected.data_amount_display} for ₦{selected.amount:,.0f}",
         )
 
+    await _save_purchase_context(
+        sender_phone,
+        {
+            "kind": "data",
+            "network": network,
+            "data_size_mb": selected.data_amount_mb,
+            "plan_code": selected.plan_code,
+            "network_identifier": selected.network_identifier,
+            "amount": float(selected.amount),
+            "phone": phone,
+            "delivery_phone": delivery_phone,
+            "saved_at": datetime.utcnow().isoformat(),
+        },
+    )
+
     reservation = await user_store.reserve_gift_claim(user_id)
     if reservation == "already_claimed":
         return GIFT_ALREADY_CLAIMED
@@ -1057,7 +1233,7 @@ async def handle_data_purchase(
     try:
         payload_signature = {
             "sender_phone": sender_phone,
-            "target_phone": phone,
+            "target_phone": delivery_phone,
             "network": network,
             "plan_code": selected.plan_code,
             "network_identifier": selected.network_identifier,
@@ -1081,14 +1257,14 @@ async def handle_data_purchase(
                     **payload_signature,
                 },
                 executor=lambda: vtu_service.purchase_data(
-                    mobile_number=phone,
+                    mobile_number=delivery_phone,
                     plan_code=selected.plan_code,
                     network_identifier=selected.network_identifier,
                 ),
             )
         else:
             result = await vtu_service.purchase_data(
-                mobile_number=phone,
+                mobile_number=delivery_phone,
                 plan_code=selected.plan_code,
                 network_identifier=selected.network_identifier,
             )
@@ -1100,7 +1276,7 @@ async def handle_data_purchase(
                 await user_store.finalize_gift_claim(user_id)
             return (
                 f"This data was already sent! ✅\n"
-                f"{selected.label} {network.upper()} to {phone}"
+                f"{selected.label} {network.upper()} to {delivery_phone}"
             )
 
         with suppress(Exception):
@@ -1109,7 +1285,7 @@ async def handle_data_purchase(
             await user_store.finalize_gift_claim(user_id)
 
         return (
-            f"{selected.label} {network.upper()} data sent to {phone}! \U0001f389\n\n"
+            f"{selected.label} {network.upper()} data sent to {delivery_phone}! \U0001f389\n\n"
             f"Enjoy! It's Raqib's birthday treat \U0001f382 Tell your friends to come get theirs too!"
         )
 
