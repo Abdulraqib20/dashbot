@@ -23,8 +23,10 @@ CREATE TABLE IF NOT EXISTS users (
     display_name    TEXT,
     is_qualified    BOOLEAN NOT NULL DEFAULT FALSE,
     qualified_at    TIMESTAMPTZ,
+    reward_tier     INTEGER,
     gift_claimed    BOOLEAN NOT NULL DEFAULT FALSE,
     gift_claimed_at TIMESTAMPTZ,
+    claim_lock_until TIMESTAMPTZ,
     first_seen_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_active_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -83,6 +85,7 @@ CREATE TABLE IF NOT EXISTS giveaway_config (
     id                      INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
     is_active               BOOLEAN NOT NULL DEFAULT TRUE,
     wish_score_threshold    REAL NOT NULL DEFAULT 0.6,
+    reward_unlock_threshold REAL NOT NULL DEFAULT 0.85,
     max_gift_amount         REAL NOT NULL DEFAULT 500,
     total_budget            REAL NOT NULL DEFAULT 50000,
     total_spent             REAL NOT NULL DEFAULT 0,
@@ -134,11 +137,10 @@ CREATE TABLE IF NOT EXISTS tier_inventory (
 );
 
 INSERT INTO tier_inventory (tier_amount, total_count, remaining_count) VALUES
-    (50,  20, 20),
-    (100, 30, 30),
-    (200, 15, 15),
-    (300,  5,  5),
-    (500,  3,  3)
+    (100,  6,  6),
+    (200, 10, 10),
+    (300, 10, 10),
+    (500,  8,  8)
 ON CONFLICT (tier_amount) DO NOTHING;
 """
 
@@ -150,6 +152,22 @@ ALTER TABLE transactions ADD COLUMN IF NOT EXISTS data_amount_mb INTEGER;
 CREATE INDEX IF NOT EXISTS idx_transactions_user_id ON transactions(user_id);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS reward_tier INTEGER;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS claim_lock_until TIMESTAMPTZ;
+ALTER TABLE giveaway_config ADD COLUMN IF NOT EXISTS reward_unlock_threshold REAL NOT NULL DEFAULT 0.85;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM tier_inventory WHERE tier_amount = 50) THEN
+        DELETE FROM tier_inventory WHERE tier_amount = 50;
+        INSERT INTO tier_inventory (tier_amount, total_count, remaining_count) VALUES
+            (100,  6,  6),
+            (200, 10, 10),
+            (300, 10, 10),
+            (500,  8,  8)
+        ON CONFLICT (tier_amount) DO UPDATE
+            SET total_count = EXCLUDED.total_count,
+                remaining_count = EXCLUDED.remaining_count;
+    END IF;
+END $$;
 """
 
 

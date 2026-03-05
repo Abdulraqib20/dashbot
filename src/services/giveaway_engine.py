@@ -71,7 +71,7 @@ class GiveawayEngine:
                 return None
         except Exception as exc:
             logger.error("Failed to assign tier: %s", exc, exc_info=True)
-            return None
+            raise RuntimeError("tier_assignment_failed") from exc
 
     async def release_tier(self, tier_amount: int) -> None:
         """Return a tier to inventory (e.g. on VTU failure rollback)."""

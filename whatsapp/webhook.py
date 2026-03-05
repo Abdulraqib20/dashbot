@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 
 from src.services.db import Database
 from src.services.giveaway_config_store import GiveawayConfigStore
-from src.services.giveaway_engine import GiveawayEngine, REWARD_SCORE_THRESHOLD
+from src.services.giveaway_engine import GiveawayEngine
 from src.services.intent_classifier import IntentClassifier, ParsedIntent
 from src.services.message_store import MessageStore
 from src.services.user_store import UserStore
@@ -668,9 +668,16 @@ async def handle_birthday_wish(
     if not giveaway_engine:
         return "Something went wrong. Try again in a moment."
 
+    config = await config_store.get_config()
+    wish_threshold = float(config.get("wish_score_threshold", 0.6))
+    unlock_threshold = max(
+        wish_threshold,
+        float(config.get("reward_unlock_threshold", 0.85)),
+    )
+
     wish_result = await intent_classifier.score_wish(wish_text)
     score = wish_result.score
-    passed = score >= 0.6
+    passed = score >= wish_threshold
 
     await wish_store.record_wish(
         user_id=user_id,
@@ -684,11 +691,16 @@ async def handle_birthday_wish(
 
     logger.info(
         "Wish scored: %.2f (reward_gate=%.2f, passed=%s) for user %s",
-        score, REWARD_SCORE_THRESHOLD, passed, sender_phone,
+        score, unlock_threshold, passed, sender_phone,
     )
 
-    if score >= REWARD_SCORE_THRESHOLD:
-        tier = await giveaway_engine.assign_tier()
+    if score >= unlock_threshold:
+        try:
+            tier = await giveaway_engine.assign_tier()
+        except RuntimeError:
+            logger.exception("Tier assignment failed for user %s", sender_phone)
+            return "Something went wrong. Try again in a moment."
+
         if tier is None:
             return GiveawayEngine.get_all_tiers_gone_response()
 
@@ -783,11 +795,20 @@ async def handle_airtime_purchase(
     if not network:
         return MISSING_NETWORK
 
+    reservation = await user_store.reserve_gift_claim(user_id)
+    if reservation == "already_claimed":
+        return GIFT_ALREADY_CLAIMED
+    if reservation == "in_progress":
+        return "Hold tight, your airtime is already processing! ⏳"
+    if reservation != "reserved":
+        return random.choice(VTU_ERROR_RESPONSES)
+
     budget_ok = await config_store.increment_spent(amount)
     if not budget_ok:
+        with suppress(Exception):
+            await user_store.release_gift_claim(user_id)
         return BUDGET_EXHAUSTED
 
-    vtu_succeeded = False
     try:
         payload_signature = {
             "sender_phone": sender_phone,
@@ -822,18 +843,20 @@ async def handle_airtime_purchase(
                 mobile_number=phone, amount=amount, network=network,
             )
 
-        vtu_succeeded = True
         from_cache = bool(result.get("_from_idempotency_cache"))
 
         if from_cache:
             with suppress(Exception):
                 await config_store.increment_spent(-amount)
+            with suppress(Exception):
+                await user_store.finalize_gift_claim(user_id)
             return (
                 f"This airtime was already sent! \u2705\n"
                 f"\u20a6{amount:,.0f} {network.upper()} to {phone}"
             )
 
-        await user_store.claim_gift(user_id)
+        with suppress(Exception):
+            await user_store.finalize_gift_claim(user_id)
 
         return (
             f"\u20a6{amount:,.0f} {network.upper()} airtime sent to {phone}! \U0001f389\n\n"
@@ -843,17 +866,22 @@ async def handle_airtime_purchase(
     except DuplicateInProgressError:
         with suppress(Exception):
             await config_store.increment_spent(-amount)
+        with suppress(Exception):
+            await user_store.release_gift_claim(user_id)
         return "Hold tight, your airtime is already processing! \u23f3"
     except VTUAPIException as exc:
         logger.warning("Airtime VTU error: %s", exc)
         with suppress(Exception):
             await config_store.increment_spent(-amount)
+        with suppress(Exception):
+            await user_store.release_gift_claim(user_id)
         return random.choice(VTU_ERROR_RESPONSES)
     except Exception:
         logger.exception("Unexpected airtime execution error")
-        if not vtu_succeeded:
-            with suppress(Exception):
-                await config_store.increment_spent(-amount)
+        with suppress(Exception):
+            await config_store.increment_spent(-amount)
+        with suppress(Exception):
+            await user_store.release_gift_claim(user_id)
         return random.choice(VTU_ERROR_RESPONSES)
 
 
@@ -933,19 +961,50 @@ async def handle_data_purchase(
     if not selected:
         return f"No data plan available for {network.upper()} right now. Try again."
 
+    affordable_plans: list[DataPlan] = []
+    if reward_tier:
+        affordable_plans = sorted(
+            [plan for plan in plans if plan.amount <= reward_tier],
+            key=lambda plan: (plan.amount, plan.data_amount_mb),
+        )
+
     # Bait-and-roast: check plan cost against user's hidden reward tier
     if reward_tier and selected.amount > reward_tier:
-        return GiveawayEngine.get_overclaim_roast(selected.amount, reward_tier)
+        roast = GiveawayEngine.get_overclaim_roast(selected.amount, reward_tier)
+        if affordable_plans:
+            plan_lines = "\n".join(
+                f"• {plan.data_amount_display} — ₦{plan.amount:,.0f}"
+                for plan in affordable_plans[:5]
+            )
+            return (
+                f"{roast}\n\n"
+                f"Data plans within your ₦{reward_tier:,} tier on {network.upper()}:\n"
+                f"{plan_lines}"
+            )
+        return (
+            f"{roast}\n\n"
+            f"No {network.upper()} data plan currently fits ₦{reward_tier:,}.\n"
+            "Take airtime instead and enjoy am 😎"
+        )
 
     max_gift = await config_store.get_max_gift_amount()
     if selected.amount > max_gift:
         return GiveawayEngine.get_overclaim_roast(selected.amount, reward_tier or int(max_gift))
 
+    reservation = await user_store.reserve_gift_claim(user_id)
+    if reservation == "already_claimed":
+        return GIFT_ALREADY_CLAIMED
+    if reservation == "in_progress":
+        return "Hold tight, your data is already processing! ⏳"
+    if reservation != "reserved":
+        return random.choice(VTU_ERROR_RESPONSES)
+
     budget_ok = await config_store.increment_spent(selected.amount)
     if not budget_ok:
+        with suppress(Exception):
+            await user_store.release_gift_claim(user_id)
         return BUDGET_EXHAUSTED
 
-    vtu_succeeded = False
     try:
         payload_signature = {
             "sender_phone": sender_phone,
@@ -985,18 +1044,20 @@ async def handle_data_purchase(
                 network_identifier=selected.network_identifier,
             )
 
-        vtu_succeeded = True
         from_cache = bool(result.get("_from_idempotency_cache"))
 
         if from_cache:
             with suppress(Exception):
                 await config_store.increment_spent(-selected.amount)
+            with suppress(Exception):
+                await user_store.finalize_gift_claim(user_id)
             return (
-                f"This data was already sent! \u2705\n"
+                f"This data was already sent! ✅\n"
                 f"{selected.label} {network.upper()} to {phone}"
             )
 
-        await user_store.claim_gift(user_id)
+        with suppress(Exception):
+            await user_store.finalize_gift_claim(user_id)
 
         return (
             f"{selected.label} {network.upper()} data sent to {phone}! \U0001f389\n\n"
@@ -1006,17 +1067,22 @@ async def handle_data_purchase(
     except DuplicateInProgressError:
         with suppress(Exception):
             await config_store.increment_spent(-selected.amount)
+        with suppress(Exception):
+            await user_store.release_gift_claim(user_id)
         return "Hold tight, your data is already processing! \u23f3"
     except VTUAPIException as exc:
         logger.warning("Data VTU error: %s", exc)
         with suppress(Exception):
             await config_store.increment_spent(-selected.amount)
+        with suppress(Exception):
+            await user_store.release_gift_claim(user_id)
         return random.choice(VTU_ERROR_RESPONSES)
     except Exception:
         logger.exception("Unexpected data execution error")
-        if not vtu_succeeded:
-            with suppress(Exception):
-                await config_store.increment_spent(-selected.amount)
+        with suppress(Exception):
+            await config_store.increment_spent(-selected.amount)
+        with suppress(Exception):
+            await user_store.release_gift_claim(user_id)
         return random.choice(VTU_ERROR_RESPONSES)
 
 

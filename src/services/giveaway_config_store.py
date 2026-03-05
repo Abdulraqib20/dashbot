@@ -40,6 +40,13 @@ class GiveawayConfigStore:
         config = await self.get_config()
         return float(config.get("wish_score_threshold", 0.6))
 
+    async def get_reward_unlock_threshold(self) -> float:
+        """Get the score threshold required to unlock a reward tier."""
+        config = await self.get_config()
+        wish_threshold = float(config.get("wish_score_threshold", 0.6))
+        unlock_threshold = float(config.get("reward_unlock_threshold", 0.85))
+        return max(wish_threshold, unlock_threshold)
+
     async def get_max_gift_amount(self) -> float:
         """Get the maximum gift amount per user (₦)."""
         config = await self.get_config()
@@ -77,11 +84,44 @@ class GiveawayConfigStore:
             logger.error("Failed to increment spent by ₦%.2f: %s", amount, exc, exc_info=True)
             return False
 
+    async def record_successful_spend(self, amount: float) -> bool:
+        """Record spend after confirmed VTU success.
+
+        Returns True when spend remains within budget cap. If cap is exceeded due
+        to concurrent success events, spend is still recorded and False is returned.
+        """
+        within_budget = await self.increment_spent(amount)
+        if within_budget:
+            return True
+
+        now = datetime.now(timezone.utc)
+        try:
+            async with self.db.pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    UPDATE giveaway_config
+                    SET total_spent = total_spent + $1,
+                        updated_at = $2
+                    WHERE id = 1
+                    """,
+                    amount,
+                    now,
+                )
+            logger.warning(
+                "Recorded overspend after successful VTU delivery: ₦%.2f", amount,
+            )
+        except Exception as exc:
+            logger.error(
+                "Failed to record successful spend of ₦%.2f: %s", amount, exc, exc_info=True,
+            )
+        return False
+
     async def update_config(
         self,
         *,
         is_active: Optional[bool] = None,
         wish_score_threshold: Optional[float] = None,
+        reward_unlock_threshold: Optional[float] = None,
         max_gift_amount: Optional[float] = None,
         total_budget: Optional[float] = None,
     ) -> dict[str, Any]:
@@ -97,6 +137,10 @@ class GiveawayConfigStore:
         if wish_score_threshold is not None:
             sets.append(f"wish_score_threshold = ${idx}")
             params.append(wish_score_threshold)
+            idx += 1
+        if reward_unlock_threshold is not None:
+            sets.append(f"reward_unlock_threshold = ${idx}")
+            params.append(reward_unlock_threshold)
             idx += 1
         if max_gift_amount is not None:
             sets.append(f"max_gift_amount = ${idx}")
