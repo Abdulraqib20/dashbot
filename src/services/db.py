@@ -125,6 +125,21 @@ CREATE INDEX IF NOT EXISTS idx_messages_session_id ON messages(session_id);
 CREATE INDEX IF NOT EXISTS idx_messages_wa_phone ON messages(wa_phone);
 CREATE INDEX IF NOT EXISTS idx_messages_created_at ON messages(created_at);
 CREATE INDEX IF NOT EXISTS idx_messages_direction ON messages(direction);
+
+-- ── Tier Inventory (reward tiers for the birthday game) ─────────────────────
+CREATE TABLE IF NOT EXISTS tier_inventory (
+    tier_amount      INTEGER PRIMARY KEY,
+    total_count      INTEGER NOT NULL,
+    remaining_count  INTEGER NOT NULL CHECK (remaining_count >= 0)
+);
+
+INSERT INTO tier_inventory (tier_amount, total_count, remaining_count) VALUES
+    (50,  20, 20),
+    (100, 30, 30),
+    (200, 15, 15),
+    (300,  5,  5),
+    (500,  3,  3)
+ON CONFLICT (tier_amount) DO NOTHING;
 """
 
 # Migrations for existing databases that already have the old transactions table.
@@ -134,6 +149,7 @@ ALTER TABLE transactions ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES use
 ALTER TABLE transactions ADD COLUMN IF NOT EXISTS data_amount_mb INTEGER;
 CREATE INDEX IF NOT EXISTS idx_transactions_user_id ON transactions(user_id);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS reward_tier INTEGER;
 """
 
 

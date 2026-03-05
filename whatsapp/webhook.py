@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 
 from src.services.db import Database
 from src.services.giveaway_config_store import GiveawayConfigStore
+from src.services.giveaway_engine import GiveawayEngine, REWARD_SCORE_THRESHOLD
 from src.services.intent_classifier import IntentClassifier, ParsedIntent
 from src.services.message_store import MessageStore
 from src.services.user_store import UserStore
@@ -83,6 +84,7 @@ transaction_store: Optional[TransactionStore] = None
 user_store: Optional[UserStore] = None
 wish_store: Optional[WishStore] = None
 config_store: Optional[GiveawayConfigStore] = None
+giveaway_engine: Optional[GiveawayEngine] = None
 message_store: Optional[MessageStore] = None
 
 _startup_lock = asyncio.Lock()
@@ -104,9 +106,9 @@ GREETING_NEW_USER = (
 
 GREETING_QUALIFIED = (
     "Yoo you're back! \U0001f6f8\n"
-    "Command deck just cleared your wish.\n"
+    "You've unlocked a reward!\n"
     "Tell me what you want, airtime or data.\n"
-    "Just tell me the amount, network, and phone number."
+    "Just tell me the amount, network, and phone number \U0001f60f"
 )
 
 HELP_TEXT = (
@@ -118,7 +120,8 @@ HELP_TEXT = (
 
 WISH_PROMPT_FOR_UNQUALIFIED = (
     "You wan collect without greeting celebrant? Wild \U0001f602\n\n"
-    "Just drop a birthday message for my guy, *Raqib*, and you are in.\n"
+    "Drop a *fire* birthday message for my guy, *Raqib*.\n"
+    "Score 85%+ and you unlock a reward! \U0001f525"
 )
 
 GIVEAWAY_PAUSED = (
@@ -183,7 +186,8 @@ VTU_ERROR_RESPONSES = [
 async def startup_event() -> None:
     global whatsapp_client, redis_client, vtu_service, plans_cache
     global transaction_guard, intent_classifier, db, transaction_store
-    global user_store, wish_store, config_store, message_store, _initialized
+    global user_store, wish_store, config_store, giveaway_engine
+    global message_store, _initialized
 
     async with _startup_lock:
         if _initialized:
@@ -220,6 +224,7 @@ async def startup_event() -> None:
         user_store = UserStore(db)
         wish_store = WishStore(db)
         config_store = GiveawayConfigStore(db)
+        giveaway_engine = GiveawayEngine(db)
         message_store = MessageStore(db)
 
         vtu_service = VTPassVTUService()
@@ -515,9 +520,9 @@ async def handle_message(
     user_id: int = user["id"]
     if metadata is not None:
         metadata["user_id"] = user_id
-    is_qualified: bool = user["is_qualified"]
     gift_claimed: bool = user["gift_claimed"]
     is_admin: bool = user.get("is_admin", False)
+    reward_tier: Optional[int] = user.get("reward_tier")
     name: Optional[str] = user.get("display_name") or display_name
 
     # ── Admin slash commands (before intent classification) ──
@@ -548,6 +553,7 @@ async def handle_message(
                 f"Your record has been wiped clean!\n\n"
                 f"• Qualification: reset\n"
                 f"• Gift status: reset\n"
+                f"• Reward tier: reset\n"
                 f"• Birthday wishes: {deleted_wishes} deleted\n\n"
                 f"You're now a fresh user. Send a birthday wish to start over! 🎂"
             )
@@ -566,8 +572,8 @@ async def handle_message(
     if metadata is not None:
         metadata["intent"] = parsed.intent
     logger.info(
-        "Intent: %s (confidence=%.2f) qualified=%s claimed=%s admin=%s | %s",
-        parsed.intent, parsed.confidence, is_qualified, gift_claimed, is_admin,
+        "Intent: %s (confidence=%.2f) tier=%s claimed=%s admin=%s | %s",
+        parsed.intent, parsed.confidence, reward_tier, gift_claimed, is_admin,
         text[:80],
     )
 
@@ -575,7 +581,7 @@ async def handle_message(
     if parsed.intent == "greeting":
         if gift_claimed and not is_admin:
             return _greet(name, GIFT_ALREADY_CLAIMED)
-        if is_qualified:
+        if reward_tier:
             return _greet(name, GREETING_QUALIFIED)
         return _greet(name, GREETING_NEW_USER)
 
@@ -612,35 +618,36 @@ async def handle_message(
     if gift_claimed and not is_admin:
         return GIFT_ALREADY_CLAIMED
 
-    # 7. User NOT yet qualified — must send a birthday wish first
-    if not is_qualified:
+    # 7. User has NOT unlocked a reward tier — must send a fire birthday wish
+    if not reward_tier:
         if parsed.intent == "birthday_wish":
             return await handle_birthday_wish(user_id, sender_phone, text, message_id, name)
 
-        # They tried to request airtime/data without wishing first
         if parsed.intent in ("airtime_purchase", "data_purchase"):
             return WISH_PROMPT_FOR_UNQUALIFIED
 
-        # Anything else from an unqualified user: nudge toward wishing
         first = name.split()[0] if name else None
         prefix = f"{first}, send" if first and random.random() < 0.5 else "Send"
         return (
-            f"{prefix} Raqib a *birthday wish* first to unlock your free gift! \U0001f382\n"
-            "A prayer, shoutout, \"happy birthday\", anything from the heart."
+            f"{prefix} Raqib a *birthday wish* first to unlock your reward! \U0001f382\n"
+            "Score 85%+ and you're in! A prayer, poem, or anything heartfelt \U0001f525"
         )
 
-    # 8. User IS qualified — handle their gift request
+    # 8. User HAS a reward tier — handle their gift request (bait-and-roast)
     if parsed.intent == "airtime_purchase":
-        return await handle_airtime_purchase(user_id, sender_phone, parsed, message_id)
+        return await handle_airtime_purchase(
+            user_id, sender_phone, parsed, message_id, reward_tier=reward_tier,
+        )
 
     if parsed.intent == "data_purchase":
-        return await handle_data_purchase(user_id, sender_phone, parsed, message_id, text=text)
+        return await handle_data_purchase(
+            user_id, sender_phone, parsed, message_id, text=text, reward_tier=reward_tier,
+        )
 
     if parsed.intent == "birthday_wish":
-        # Already qualified: quick thanks, remind about claiming
         return (
-            "Raqib says thanks! \U0001f970 You're already in.\n"
-            'Now claim your gift! E.g. "Send 200 MTN airtime to 08012345678"'
+            "Raqib says thanks! \U0001f970 You already unlocked your reward!\n"
+            'Claim it now! E.g. "Send 200 MTN airtime to 08012345678" \U0001f60f'
         )
 
     return CONFUSED_RESPONSE
@@ -655,46 +662,56 @@ async def handle_birthday_wish(
     message_id: Optional[str] = None,
     display_name: Optional[str] = None,
 ) -> str:
-    """Score a birthday wish and qualify the user if it passes."""
+    """Score a birthday wish. Only 85%+ unlocks a reward tier."""
     if not intent_classifier or not wish_store or not user_store or not config_store:
         return "Something went wrong. Try again in a moment."
+    if not giveaway_engine:
+        return "Something went wrong. Try again in a moment."
 
-    # Get the threshold
-    threshold = await config_store.get_wish_threshold()
-
-    # Score the wish
     wish_result = await intent_classifier.score_wish(wish_text)
-    passed = wish_result.score >= threshold
+    score = wish_result.score
+    passed = score >= 0.6
 
-    # Record the attempt
     await wish_store.record_wish(
         user_id=user_id,
         wa_phone=sender_phone,
         message_text=wish_text,
-        score=wish_result.score,
+        score=score,
         passed=passed,
         llm_feedback=wish_result.feedback,
         message_id=message_id,
     )
 
     logger.info(
-        "Wish scored: %.2f (threshold=%.2f, passed=%s) for user %s",
-        wish_result.score, threshold, passed, sender_phone,
+        "Wish scored: %.2f (reward_gate=%.2f, passed=%s) for user %s",
+        score, REWARD_SCORE_THRESHOLD, passed, sender_phone,
     )
 
-    first = display_name.split()[0] if display_name else None
+    if score >= REWARD_SCORE_THRESHOLD:
+        tier = await giveaway_engine.assign_tier()
+        if tier is None:
+            return GiveawayEngine.get_all_tiers_gone_response()
+
+        try:
+            was_set = await user_store.set_reward_tier(user_id, tier)
+            if not was_set:
+                await giveaway_engine.release_tier(tier)
+                return (
+                    "You already unlocked your reward! \U0001f389\n"
+                    'Claim it now! E.g. "Send 200 MTN airtime to 08012345678" \U0001f60f'
+                )
+        except Exception:
+            with suppress(Exception):
+                await giveaway_engine.release_tier(tier)
+            return "Something went wrong. Try again in a moment."
+
+        logger.info("User %s unlocked tier ₦%d", sender_phone, tier)
+        return GiveawayEngine.get_reward_unlock_response(score, display_name)
 
     if passed:
-        await user_store.qualify(user_id)
-        feedback = wish_result.feedback or "That was beautiful!"
-        opener = f"{first}, you're in!" if first else "You're in!"
-        return (
-            f"{feedback} \U0001f389\n\n"
-            f"{opener} Raqib appreciates the love.\n\n"
-            "Now tell me what you want — airtime or data? \U0001f381"
-        )
+        attempt_count = await wish_store.count_attempts(user_id)
+        return GiveawayEngine.get_near_miss_response(score, attempt_count)
 
-    # Didn't pass: encourage retry
     attempt_count = await wish_store.count_attempts(user_id)
     feedback = wish_result.feedback or "Try something more heartfelt!"
 
@@ -722,12 +739,12 @@ async def handle_airtime_purchase(
     sender_phone: str,
     parsed: ParsedIntent,
     message_id: Optional[str] = None,
+    reward_tier: Optional[int] = None,
 ) -> str:
     if not vtu_service or not config_store or not user_store:
         return random.choice(VTU_ERROR_RESPONSES)
 
     if parsed.amount is None:
-        # Show available airtime values
         airtime_options = [
             "\u2022 \u20a650", "\u2022 \u20a6100", "\u2022 \u20a6200",
             "\u2022 \u20a6300", "\u2022 \u20a6500",
@@ -735,22 +752,21 @@ async def handle_airtime_purchase(
         ]
         options_list = "\n".join(airtime_options)
         return (
-            f"How much airtime?\n\n"
+            f"How much airtime? \U0001f60f\n\n"
             f"{options_list}\n\n"
             f"Tell me the amount, network, and phone number!"
         )
 
     amount = parsed.amount
+
+    # Bait-and-roast: check against user's hidden reward tier
+    if reward_tier and amount > reward_tier:
+        return GiveawayEngine.get_overclaim_roast(amount, reward_tier)
+
     max_gift = await config_store.get_max_gift_amount()
     if amount > max_gift:
-        greedy_responses = [
-            # f"Omo you wan collect ₦{amount:,.0f}? 😂 Na birthday gift not salary o! Max is ₦{max_gift:,.0f} abeg pick small 🤲",
-            f"₦{amount:,.0f}?! Who send you message?? 😭 Na ₦{max_gift:,.0f} max, manage am!",
-            f"Chai! ₦{amount:,.0f} ke? You think say Raqib dey print money? 🖨️💀 ₦{max_gift:,.0f} max jor!",
-            f"Lmaooo ₦{amount:,.0f}! You sure say na airtime you want, not rent money? 🏠😂 ₦{max_gift:,.0f} max!",
-            f"Haba! ₦{amount:,.0f}?? The audacity! 😤😂 ₦{max_gift:,.0f} max per person, manage am!",
-        ]
-        return random.choice(greedy_responses)
+        return GiveawayEngine.get_overclaim_roast(amount, reward_tier or int(max_gift))
+
     if amount < 50:
         return "Minimum airtime is \u20a650 sha!"
 
@@ -767,11 +783,11 @@ async def handle_airtime_purchase(
     if not network:
         return MISSING_NETWORK
 
-    # Budget check
     budget_ok = await config_store.increment_spent(amount)
     if not budget_ok:
         return BUDGET_EXHAUSTED
 
+    vtu_succeeded = False
     try:
         payload_signature = {
             "sender_phone": sender_phone,
@@ -806,24 +822,27 @@ async def handle_airtime_purchase(
                 mobile_number=phone, amount=amount, network=network,
             )
 
+        vtu_succeeded = True
         from_cache = bool(result.get("_from_idempotency_cache"))
-        tx_ref = result.get("transaction_id") or result.get("reference") or "N/A"
 
         if from_cache:
+            with suppress(Exception):
+                await config_store.increment_spent(-amount)
             return (
                 f"This airtime was already sent! \u2705\n"
                 f"\u20a6{amount:,.0f} {network.upper()} to {phone}"
             )
 
-        # Mark gift as claimed
         await user_store.claim_gift(user_id)
 
         return (
-            f"₦{amount:,.0f} {network.upper()} airtime sent to {phone}! \U0001f389\n\n"
+            f"\u20a6{amount:,.0f} {network.upper()} airtime sent to {phone}! \U0001f389\n\n"
             f"Enjoy! It's Raqib's birthday treat \U0001f382 Tell your friends to come get theirs too!"
         )
 
     except DuplicateInProgressError:
+        with suppress(Exception):
+            await config_store.increment_spent(-amount)
         return "Hold tight, your airtime is already processing! \u23f3"
     except VTUAPIException as exc:
         logger.warning("Airtime VTU error: %s", exc)
@@ -832,8 +851,9 @@ async def handle_airtime_purchase(
         return random.choice(VTU_ERROR_RESPONSES)
     except Exception:
         logger.exception("Unexpected airtime execution error")
-        with suppress(Exception):
-            await config_store.increment_spent(-amount)
+        if not vtu_succeeded:
+            with suppress(Exception):
+                await config_store.increment_spent(-amount)
         return random.choice(VTU_ERROR_RESPONSES)
 
 
@@ -843,18 +863,17 @@ async def handle_data_purchase(
     parsed: ParsedIntent,
     message_id: Optional[str] = None,
     text: str = "",
+    reward_tier: Optional[int] = None,
 ) -> str:
     if not vtu_service or not plans_cache or not config_store or not user_store:
         return random.choice(VTU_ERROR_RESPONSES)
 
-    # Guard: if user just typed a bare network name (follow-up), force plan display
     _bare = text.strip().lower()
     _bare_networks = {"mtn", "glo", "airtel", "9mobile", "etisalat", "9mob"}
     if _bare in _bare_networks:
-        parsed.data_size_mb = None  # override any hallucinated size
+        parsed.data_size_mb = None
 
     if parsed.data_size_mb is None:
-        # If we know the network, show ALL available plans
         network = parsed.network or (
             plans_cache.detect_network_from_phone(
                 normalize_phone_number(parsed.phone or sender_phone)
@@ -865,7 +884,6 @@ async def handle_data_purchase(
         if network and plans_cache and config_store:
             try:
                 plans = await plans_cache.get_all_plans(network=network)
-                max_gift = await config_store.get_max_gift_amount()
                 sorted_plans = sorted(plans, key=lambda x: x.amount)
                 if sorted_plans:
                     plan_lines = []
@@ -877,11 +895,10 @@ async def handle_data_purchase(
                     return (
                         f"Here are {network.upper()} data plans:\n\n"
                         f"{plans_list}\n\n"
-                        f"Tell me which size!"
+                        f"Tell me which size! \U0001f60f"
                     )
             except Exception:
                 pass
-        # No network known — ask for it
         return (
             "Which network do you want data for?\n\n"
             "\u2022 *MTN*\n\u2022 *Glo*\n\u2022 *Airtel*\n\u2022 *9mobile*"
@@ -912,28 +929,23 @@ async def handle_data_purchase(
                     if p is not None
                 ]
 
-    # Select from ALL plans (no pre-filter)
     selected = select_best_plan(plans, target_mb)
     if not selected:
         return f"No data plan available for {network.upper()} right now. Try again."
 
-    # Enforce gift cap with sarcastic response
+    # Bait-and-roast: check plan cost against user's hidden reward tier
+    if reward_tier and selected.amount > reward_tier:
+        return GiveawayEngine.get_overclaim_roast(selected.amount, reward_tier)
+
     max_gift = await config_store.get_max_gift_amount()
     if selected.amount > max_gift:
-        greedy_responses = [
-            f"😂😂 You want {selected.data_amount_display} for ₦{selected.amount:,.0f}?! Oga na gift be this no be data shop o! Max is ₦{max_gift:,.0f} — pick something smaller!",
-            f"Ehn ehn! {selected.data_amount_display} at ₦{selected.amount:,.0f}? Who's the birthday boy here, you or Raqib? 😤😂 ₦{max_gift:,.0f} max!",
-            f"Lol {selected.data_amount_display}?? ₦{selected.amount:,.0f}?! You dey crase sha 🤣 This is a birthday gift not Christmas bonus! Max na ₦{max_gift:,.0f} abeg!",
-            f"Na wa for you o! {selected.data_amount_display} (₦{selected.amount:,.0f}) 💀 You want download the whole internet? ₦{max_gift:,.0f} max jare!",
-            f"{selected.data_amount_display} for free?? 😭😭 Your audacity > your data needs! ₦{max_gift:,.0f} max, try again!",
-        ]
-        return random.choice(greedy_responses)
+        return GiveawayEngine.get_overclaim_roast(selected.amount, reward_tier or int(max_gift))
 
-    # Budget check
     budget_ok = await config_store.increment_spent(selected.amount)
     if not budget_ok:
         return BUDGET_EXHAUSTED
 
+    vtu_succeeded = False
     try:
         payload_signature = {
             "sender_phone": sender_phone,
@@ -973,16 +985,17 @@ async def handle_data_purchase(
                 network_identifier=selected.network_identifier,
             )
 
+        vtu_succeeded = True
         from_cache = bool(result.get("_from_idempotency_cache"))
-        tx_ref = result.get("transaction_id") or result.get("reference") or "N/A"
 
         if from_cache:
+            with suppress(Exception):
+                await config_store.increment_spent(-selected.amount)
             return (
                 f"This data was already sent! \u2705\n"
                 f"{selected.label} {network.upper()} to {phone}"
             )
 
-        # Mark gift as claimed
         await user_store.claim_gift(user_id)
 
         return (
@@ -991,6 +1004,8 @@ async def handle_data_purchase(
         )
 
     except DuplicateInProgressError:
+        with suppress(Exception):
+            await config_store.increment_spent(-selected.amount)
         return "Hold tight, your data is already processing! \u23f3"
     except VTUAPIException as exc:
         logger.warning("Data VTU error: %s", exc)
@@ -999,8 +1014,9 @@ async def handle_data_purchase(
         return random.choice(VTU_ERROR_RESPONSES)
     except Exception:
         logger.exception("Unexpected data execution error")
-        with suppress(Exception):
-            await config_store.increment_spent(-selected.amount)
+        if not vtu_succeeded:
+            with suppress(Exception):
+                await config_store.increment_spent(-selected.amount)
         return random.choice(VTU_ERROR_RESPONSES)
 
 

@@ -97,6 +97,25 @@ class UserStore:
             logger.error("Failed to claim gift for user %s: %s", user_id, exc, exc_info=True)
             raise
 
+    async def set_reward_tier(self, user_id: int, tier_amount: int) -> bool:
+        """Atomically assign reward tier AND qualify user. Returns True if set."""
+        now = datetime.now(timezone.utc)
+        try:
+            async with self.db.pool.acquire() as conn:
+                row = await conn.fetchrow(
+                    "UPDATE users "
+                    "SET reward_tier = $1, is_qualified = TRUE, qualified_at = $2 "
+                    "WHERE id = $3 AND reward_tier IS NULL "
+                    "RETURNING id",
+                    tier_amount,
+                    now,
+                    user_id,
+                )
+                return row is not None
+        except Exception as exc:
+            logger.error("Failed to set reward tier for user %s: %s", user_id, exc, exc_info=True)
+            raise
+
     async def reset_gift(self, user_id: int) -> None:
         """Reset a user's gift_claimed flag (for admin/testing)."""
         try:
@@ -116,7 +135,7 @@ class UserStore:
     async def reset_user(self, user_id: int) -> None:
         """Reset a user completely for fresh testing.
 
-        Clears qualification, gift, and activity flags.
+        Clears qualification, gift, reward tier, and activity flags.
         Does NOT delete the user row or transaction records.
         """
         try:
@@ -127,7 +146,8 @@ class UserStore:
                     SET is_qualified  = FALSE,
                         qualified_at  = NULL,
                         gift_claimed  = FALSE,
-                        gift_claimed_at = NULL
+                        gift_claimed_at = NULL,
+                        reward_tier   = NULL
                     WHERE id = $1
                     """,
                     user_id,
