@@ -133,8 +133,9 @@ GIFT_ALREADY_CLAIMED = (
 )
 
 BUDGET_EXHAUSTED = (
-    "Chai the giveaway budget don finish! \U0001f62d\n"
-    "Raqib went all out. Thanks for celebrating with us! \U0001f382"
+    "Ahh, vault don empty \U0001f62d\n"
+    "Budget don burn finish.\n"
+    "Giveaway don finish."
 )
 
 CONFUSED_RESPONSE = (
@@ -143,7 +144,7 @@ CONFUSED_RESPONSE = (
 )
 
 MISSING_PHONE = (
-    "Which number I go send am to? \U0001f4f1\n\n"
+    "Who I wan send am give? \U0001F602\n\n"
     'Try like: "Send {amount} {network} airtime to 08012345678"'
 )
 
@@ -158,8 +159,9 @@ MISSING_AMOUNT = (
 )
 
 MISSING_DATA_SIZE = (
-    "What size data do you need?\n"
-    "Tell me the size and network!"
+    "Be specific abeg \U0001f60c\n"
+    "How much data?\n"
+    "Tell me the size and network"
 )
 
 NON_TEXT_MESSAGE = (
@@ -169,8 +171,8 @@ NON_TEXT_MESSAGE = (
 
 # Fun error messages (randomly picked when VTU fails)
 VTU_ERROR_RESPONSES = [
-    "Ahh something went wrong on our end \U0001f605\nTry again in a small bit!",
-    "E no work this time o \U0001f62c\nGive it another shot in a moment!",
+    "Network do us strong thing \U0001f629\nRun am again in a minute.",
+    "Server dey form hard guy \U0001f611\nRetry now, e fit work.",
     "Omo the network wahala'd us \U0001f611\nTry again shortly, we go sort am!",
 ]
 
