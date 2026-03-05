@@ -94,24 +94,19 @@ _initialized = False
 # Think: that one friend who talks fast and keeps it real.
 
 GREETING_NEW_USER = (
-    "Yooo welcome to *DashBot*! \U0001f389\n\n"
-    "My guy *Raqib* turns a year older *March 29th* and he's giving away "
-    "free airtime & data to celebrate.\n\n"
-    "Just send him a *birthday wish* and you unlock a free gift!\n\n"
-    "Drop that wish! \U0001f382"
+    "*DashBot* on duty!\n\n"
+    "You came for free data? I rate the hustle. \U0001f602\n"
+    "But no be by entitlement sha \U0001f60c\n\n"
+    "My guy, *Raqib*, dey do birthday giveaway *March 29*.\n\n"
+    "Wish am first.\n"
+    "No wish = no shishi. \U0001f381"
 )
 
 GREETING_QUALIFIED = (
-    "Yoo you're back! \U0001f525\n\n"
-    "Your wish already landed. Now tell me what you want, "
-    "airtime or data, any Nigerian number.\n\n"
-    "Just tell me the amount, network, and phone number!"
-)
-
-GREETING_GIFT_CLAIMED = (
-    "Omo you don collect already! \U0001f381\n\n"
-    "One gift per person sha. Spread the word so your guys "
-    "can get theirs too! \U0001f382"
+    "Yoo you're back! \U0001f6f8\n"
+    "Command deck just cleared your wish.\n"
+    "Tell me what you want, airtime or data.\n"
+    "Just tell me the amount, network, and phone number."
 )
 
 HELP_TEXT = (
@@ -122,9 +117,8 @@ HELP_TEXT = (
 )
 
 WISH_PROMPT_FOR_UNQUALIFIED = (
-    "Hold up! \u270b You gotta wish Raqib happy birthday first before "
-    "I can send you anything.\n\n"
-    "Just drop a birthday message and you're in! \U0001f381"
+    "You wan collect without greeting celebrant? Wild \U0001f602\n\n"
+    "Just drop a birthday message for my guy, *Raqib*, and you are in.\n"
 )
 
 GIVEAWAY_PAUSED = (
@@ -133,8 +127,9 @@ GIVEAWAY_PAUSED = (
 )
 
 GIFT_ALREADY_CLAIMED = (
-    "You don collect your gift already! \U0001f381\n"
-    "One per person sha. Tell your friends to come get theirs!"
+    "You don collect your gift already nau! \U0001f381\n"
+    "Omo calm down, no be buffet line \U0001f602\n"
+    "One person, one gift. Rest."
 )
 
 BUDGET_EXHAUSTED = (
@@ -430,10 +425,14 @@ def _greet(name: Optional[str], template: str) -> str:
         return template
     first = name.split()[0]
     if random.random() < 0.6:
+        if template.startswith("*DashBot* on duty!"):
+            return template.replace("*DashBot* on duty!", f"{first}, *DashBot* on duty!", 1)
         if template.startswith("Yooo welcome"):
             return template.replace("Yooo welcome", f"Yooo {first}! Welcome", 1)
         if template.startswith("Yoo you're"):
             return template.replace("Yoo you're", f"Yoo {first}! You're", 1)
+        if template.startswith("You don collect"):
+            return template.replace("You don collect", f"{first}, you don collect", 1)
         if template.startswith("Omo you don"):
             return template.replace("Omo you don", f"{first} you don", 1)
     return template
@@ -573,7 +572,7 @@ async def handle_message(
     # 4. Handle universal intents (work regardless of user state)
     if parsed.intent == "greeting":
         if gift_claimed and not is_admin:
-            return _greet(name, GREETING_GIFT_CLAIMED)
+            return _greet(name, GIFT_ALREADY_CLAIMED)
         if is_qualified:
             return _greet(name, GREETING_QUALIFIED)
         return _greet(name, GREETING_NEW_USER)
