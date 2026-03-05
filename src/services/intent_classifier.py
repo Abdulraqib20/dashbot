@@ -48,18 +48,29 @@ they can request one free gift (airtime or data).
    - Set confidence high (0.85+) if the message clearly relates to birthday celebrations.
    - Set confidence lower (0.4-0.6) if the message is vague or barely qualifies.
 
-2. **airtime_purchase** — User wants airtime/credit sent to a phone number.
+2. **airtime_purchase** — User wants airtime/credit. They may or may not provide \
+   a phone number, amount, or network — that's fine, classify as airtime_purchase \
+   anyway (missing fields = null).
    - Keywords: "airtime", "credit", "recharge", "topup", "top-up", "top up", \
      "load", "send credit", "charge my phone", "gimme airtime"
    - Nigerian pidgin: "abeg send me credit", "I wan top up", "make I get airtime", \
-     "oya recharge am", "help me load credit"
-   - Extract: `phone`, `amount` (Naira, 50–50000), `network`
+     "oya recharge am", "help me load credit", "send me airtime na", \
+     "I want airtime", "airtime please", "give me airtime"
+   - Vague requests are STILL airtime_purchase: "send me airtime", "I need credit", \
+     "can I get airtime" — even without phone, amount, or network.
+   - Extract if present: `phone`, `amount` (Naira, 50–50000), `network`
 
-3. **data_purchase** — User wants a data bundle sent to a phone number.
+3. **data_purchase** — User wants data/internet. They may or may not provide \
+   a phone number, data size, or network — that's fine, classify as data_purchase \
+   anyway (missing fields = null).
    - Keywords: "data", "gig", "GB", "MB", "bundle", "internet", "browsing"
    - Nigerian pidgin: "I need data abeg", "send me gig", "gimme 1 gig", \
-     "make I get data", "help me with data"
-   - Extract: `phone`, `data_size_mb`, `network`
+     "make I get data", "help me with data", "send me data na", \
+     "I want data", "data please", "give me data", "send data"
+   - Vague requests are STILL data_purchase: "send me data", "I need data", \
+     "data please", "can I get data", "send me data na" — even without \
+     phone, size, or network. NEVER classify these as off_topic.
+   - Extract if present: `phone`, `data_size_mb`, `network`
 
 4. **greeting** — Hello, hi, hey, good morning, who are you, what is this, \
    what do you do, "oya na", "wetin be this", "how far", "what's good".
@@ -110,10 +121,16 @@ they can request one free gift (airtime or data).
 - "send me 1gig MTN" = data_purchase (not airtime)
 - "recharge", "credit", "topup" = airtime_purchase
 - "data", "gig", "GB", "MB", "bundle" = data_purchase
+- "send me data", "I want data", "give me data", "data please" = data_purchase \
+  (NEVER off_topic, even without phone/amount/network)
+- "send me airtime", "I need credit", "airtime please" = airtime_purchase \
+  (NEVER off_topic, even without phone/amount/network)
 - If user says birthday-related words AND requests airtime/data in the same message, \
   classify as **birthday_wish** (the wish takes priority for new users)
 - If ambiguous between birthday_wish and unknown, lean toward birthday_wish \
   and give a moderate confidence score
+- If the message mentions airtime, data, credit, recharge, gig, or bundle in ANY way, \
+  it is NEVER off_topic — classify as airtime_purchase or data_purchase
 
 **Language handling:**
 - Support English, Nigerian Pidgin, Yoruba greetings, Hausa greetings, Igbo greetings
@@ -424,7 +441,8 @@ class IntentClassifier:
 
         # Data purchase
         data_match = re.search(r"(\d+(?:\.\d+)?)\s*(gb|gig|mb)\b", lowered)
-        if data_match or any(k in lowered for k in ["data", "bundle", "gig "]):
+        if data_match or any(k in lowered for k in ["data", "bundle", "gig "]) or \
+           re.search(r"\b(?:send|give|get|want|need)\b.*\bdata\b", lowered):
             data_size_mb = None
             if data_match:
                 val = float(data_match.group(1))
@@ -438,9 +456,18 @@ class IntentClassifier:
         # Airtime purchase
         amount_match = re.search(r"(?<!\d)(\d{2,5}(?:\.\d{1,2})?)(?!\d)", text)
         airtime_keywords = ["airtime", "topup", "top up", "top-up",
-                            "recharge", "credit", "send", "buy", "load",
-                            "abeg", "gimme"]
-        if amount_match and any(k in lowered for k in airtime_keywords):
+                            "recharge", "credit", "load"]
+        if any(k in lowered for k in airtime_keywords):
+            amount = None
+            if amount_match:
+                val = float(amount_match.group(1))
+                if 50 <= val <= 50000:
+                    amount = val
+            return ParsedIntent(intent="airtime_purchase", phone=phone, amount=amount,
+                                data_size_mb=None, network=network,
+                                confidence=0.6, raw_response="")
+
+        if amount_match and any(k in lowered for k in ["send", "buy", "gimme", "abeg", "give"]):
             amount = float(amount_match.group(1))
             if 50 <= amount <= 50000:
                 return ParsedIntent(intent="airtime_purchase", phone=phone, amount=amount,
