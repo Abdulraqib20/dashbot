@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import random
+import re
 from contextlib import suppress
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
@@ -909,6 +910,11 @@ async def handle_data_purchase(
         parsed.data_size_mb = None
 
     if parsed.data_size_mb is None:
+        inferred_size_mb = _extract_data_size_hint_mb(text)
+        if inferred_size_mb is not None:
+            parsed.data_size_mb = inferred_size_mb
+
+    if parsed.data_size_mb is None:
         network = parsed.network or (
             plans_cache.detect_network_from_phone(
                 normalize_phone_number(parsed.phone or sender_phone)
@@ -965,9 +971,28 @@ async def handle_data_purchase(
                     if p is not None
                 ]
 
-    selected = select_best_plan(plans, target_mb)
+    requested_amount = _extract_data_request_amount_hint(text, parsed.amount)
+    requested_validity_days = _extract_data_request_validity_hint_days(text)
+
+    selected = select_best_plan(
+        plans,
+        target_mb,
+        requested_amount=requested_amount,
+        requested_validity_days=requested_validity_days,
+    )
     if not selected:
         return f"No data plan available for {network.upper()} right now. Try again."
+
+    logger.info(
+        "Data plan match for %s: target_mb=%s amount_hint=%s validity_hint_days=%s -> %s @ ₦%.0f (%sd)",
+        sender_phone,
+        target_mb,
+        requested_amount,
+        requested_validity_days,
+        selected.data_amount_display,
+        selected.amount,
+        selected.validity_days,
+    )
 
     affordable_plans: list[DataPlan] = []
     if reward_tier:
@@ -1116,15 +1141,108 @@ async def handle_balance_check() -> str:
         return "Couldn't check balance right now. Try again shortly."
 
 
-def select_best_plan(plans: list[DataPlan], target_mb: int) -> Optional[DataPlan]:
+def _extract_data_size_hint_mb(text: str) -> Optional[int]:
+    lowered = text.lower()
+    match = re.search(r"(?<!\d)(\d+(?:\.\d+)?)\s*(gb|gig|g|mb)\b", lowered)
+    if not match:
+        return None
+    value = float(match.group(1))
+    unit = match.group(2)
+    if unit in {"gb", "gig", "g"}:
+        return int(value * 1024)
+    return int(value)
+
+
+def _extract_data_request_amount_hint(text: str, parsed_amount: Optional[float]) -> Optional[float]:
+    lowered = text.lower()
+    unit_suffix_pattern = r"\s*(?:gb|gig|g|mb|kb|tb|d|day|days|wk|week|weeks|mo|month|months)\b"
+
+    def has_unit_suffix(start_index: int) -> bool:
+        suffix = lowered[start_index: start_index + 12]
+        return bool(re.match(unit_suffix_pattern, suffix))
+
+    for match in re.finditer(r"(?<!\d)(\d+(?:\.\d+)?)\s*k\b", lowered):
+        amount = float(match.group(1)) * 1000
+        if 50 <= amount <= 50000:
+            return amount
+
+    explicit_patterns = [
+        r"(?:₦|ngn)\s*([0-9][0-9,]*(?:\.\d+)?)",
+        r"\bnaira\s*([0-9][0-9,]*(?:\.\d+)?)",
+        r"([0-9][0-9,]*(?:\.\d+)?)\s*(?:naira|ngn)\b",
+        r"\b(?:for|at)\s*([0-9][0-9,]*(?:\.\d+)?)\b",
+    ]
+    for pattern in explicit_patterns:
+        match = re.search(pattern, lowered)
+        if not match:
+            continue
+        if has_unit_suffix(match.end(1)):
+            continue
+        amount = float(match.group(1).replace(",", ""))
+        if 50 <= amount <= 50000:
+            return amount
+
+    for match in re.finditer(r"(?<!\d)([0-9][0-9,]*(?:\.\d+)?)(?!\d)", lowered):
+        amount = float(match.group(1).replace(",", ""))
+        if not (50 <= amount <= 50000):
+            continue
+        if has_unit_suffix(match.end()):
+            continue
+        return amount
+
+    if parsed_amount is not None and 50 <= parsed_amount <= 50000:
+        return float(parsed_amount)
+    return None
+
+
+def _extract_data_request_validity_hint_days(text: str) -> Optional[int]:
+    lowered = text.lower()
+
+    if "monthly" in lowered:
+        return 30
+    if "weekly" in lowered:
+        return 7
+    if "daily" in lowered:
+        return 1
+
+    day_match = re.search(r"(?<!\d)(\d{1,3})\s*(?:d|day|days)\b", lowered)
+    if day_match:
+        return int(day_match.group(1))
+
+    week_match = re.search(r"(?<!\d)(\d{1,2})\s*(?:w|wk|week|weeks)\b", lowered)
+    if week_match:
+        return int(week_match.group(1)) * 7
+
+    month_match = re.search(r"(?<!\d)(\d{1,2})\s*(?:mo|month|months)\b", lowered)
+    if month_match:
+        return int(month_match.group(1)) * 30
+
+    return None
+
+
+def select_best_plan(
+    plans: list[DataPlan],
+    target_mb: int,
+    requested_amount: Optional[float] = None,
+    requested_validity_days: Optional[int] = None,
+) -> Optional[DataPlan]:
     candidates = [p for p in plans if p.data_amount_mb > 0]
     if not candidates:
         return None
 
+    if requested_amount is not None:
+        requested_amount = float(requested_amount)
+
+    if requested_validity_days is not None:
+        requested_validity_days = int(requested_validity_days)
+
     candidates.sort(
         key=lambda p: (
+            p.data_amount_mb != target_mb,
             p.data_amount_mb < target_mb,
             abs(p.data_amount_mb - target_mb),
+            abs(p.amount - requested_amount) if requested_amount is not None else 0,
+            abs(p.validity_days - requested_validity_days) if requested_validity_days is not None else 0,
             p.amount,
         )
     )
