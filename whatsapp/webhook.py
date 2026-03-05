@@ -803,11 +803,19 @@ async def handle_airtime_purchase(
     if reservation != "reserved":
         return random.choice(VTU_ERROR_RESPONSES)
 
-    budget_ok = await config_store.increment_spent(amount)
-    if not budget_ok:
+    try:
+        wallet = await vtu_service.get_balance()
+        wallet_balance = wallet.get("balance", 0)
+        logger.info("VTPass wallet: ₦%.2f (need ₦%.2f) for user %s", wallet_balance, amount, sender_phone)
+        if wallet_balance < amount:
+            with suppress(Exception):
+                await user_store.release_gift_claim(user_id)
+            return BUDGET_EXHAUSTED
+    except Exception:
+        logger.exception("VTPass balance check failed for user %s", sender_phone)
         with suppress(Exception):
             await user_store.release_gift_claim(user_id)
-        return BUDGET_EXHAUSTED
+        return random.choice(VTU_ERROR_RESPONSES)
 
     try:
         payload_signature = {
@@ -847,14 +855,14 @@ async def handle_airtime_purchase(
 
         if from_cache:
             with suppress(Exception):
-                await config_store.increment_spent(-amount)
-            with suppress(Exception):
                 await user_store.finalize_gift_claim(user_id)
             return (
                 f"This airtime was already sent! \u2705\n"
                 f"\u20a6{amount:,.0f} {network.upper()} to {phone}"
             )
 
+        with suppress(Exception):
+            await config_store.increment_spent(amount)
         with suppress(Exception):
             await user_store.finalize_gift_claim(user_id)
 
@@ -865,21 +873,15 @@ async def handle_airtime_purchase(
 
     except DuplicateInProgressError:
         with suppress(Exception):
-            await config_store.increment_spent(-amount)
-        with suppress(Exception):
             await user_store.release_gift_claim(user_id)
         return "Hold tight, your airtime is already processing! \u23f3"
     except VTUAPIException as exc:
         logger.warning("Airtime VTU error: %s", exc)
         with suppress(Exception):
-            await config_store.increment_spent(-amount)
-        with suppress(Exception):
             await user_store.release_gift_claim(user_id)
         return random.choice(VTU_ERROR_RESPONSES)
     except Exception:
         logger.exception("Unexpected airtime execution error")
-        with suppress(Exception):
-            await config_store.increment_spent(-amount)
         with suppress(Exception):
             await user_store.release_gift_claim(user_id)
         return random.choice(VTU_ERROR_RESPONSES)
@@ -912,12 +914,13 @@ async def handle_data_purchase(
         if network and plans_cache and config_store:
             try:
                 plans = await plans_cache.get_all_plans(network=network)
-                sorted_plans = sorted(plans, key=lambda x: x.amount)
-                if sorted_plans:
+                display_plans = _get_displayable_data_plans(plans, limit=12)
+                if display_plans:
                     plan_lines = []
-                    for p in sorted_plans[:12]:
+                    for p in display_plans:
+                        validity = f" ({p.validity_days}d)" if p.validity_days else ""
                         plan_lines.append(
-                            f"\u2022 {p.data_amount_display} \u2014 \u20a6{p.amount:,.0f}"
+                            f"\u2022 {p.data_amount_display} \u2014 \u20a6{p.amount:,.0f}{validity}"
                         )
                     plans_list = "\n".join(plan_lines)
                     return (
@@ -963,18 +966,22 @@ async def handle_data_purchase(
 
     affordable_plans: list[DataPlan] = []
     if reward_tier:
-        affordable_plans = sorted(
+        affordable_plans = _get_displayable_data_plans(
             [plan for plan in plans if plan.amount <= reward_tier],
-            key=lambda plan: (plan.amount, plan.data_amount_mb),
+            limit=5,
         )
 
     # Bait-and-roast: check plan cost against user's hidden reward tier
     if reward_tier and selected.amount > reward_tier:
-        roast = GiveawayEngine.get_overclaim_roast(selected.amount, reward_tier)
+        roast = GiveawayEngine.get_overclaim_roast(
+            selected.amount,
+            reward_tier,
+            requested_item=f"{selected.data_amount_display} for ₦{selected.amount:,.0f}",
+        )
         if affordable_plans:
             plan_lines = "\n".join(
-                f"• {plan.data_amount_display} — ₦{plan.amount:,.0f}"
-                for plan in affordable_plans[:5]
+                f"• {plan.data_amount_display} — ₦{plan.amount:,.0f} ({plan.validity_days}d)"
+                for plan in affordable_plans
             )
             return (
                 f"{roast}\n\n"
@@ -989,7 +996,11 @@ async def handle_data_purchase(
 
     max_gift = await config_store.get_max_gift_amount()
     if selected.amount > max_gift:
-        return GiveawayEngine.get_overclaim_roast(selected.amount, reward_tier or int(max_gift))
+        return GiveawayEngine.get_overclaim_roast(
+            selected.amount,
+            reward_tier or int(max_gift),
+            requested_item=f"{selected.data_amount_display} for ₦{selected.amount:,.0f}",
+        )
 
     reservation = await user_store.reserve_gift_claim(user_id)
     if reservation == "already_claimed":
@@ -999,11 +1010,19 @@ async def handle_data_purchase(
     if reservation != "reserved":
         return random.choice(VTU_ERROR_RESPONSES)
 
-    budget_ok = await config_store.increment_spent(selected.amount)
-    if not budget_ok:
+    try:
+        wallet = await vtu_service.get_balance()
+        wallet_balance = wallet.get("balance", 0)
+        logger.info("VTPass wallet: ₦%.2f (need ₦%.2f) for user %s", wallet_balance, selected.amount, sender_phone)
+        if wallet_balance < selected.amount:
+            with suppress(Exception):
+                await user_store.release_gift_claim(user_id)
+            return BUDGET_EXHAUSTED
+    except Exception:
+        logger.exception("VTPass balance check failed for user %s", sender_phone)
         with suppress(Exception):
             await user_store.release_gift_claim(user_id)
-        return BUDGET_EXHAUSTED
+        return random.choice(VTU_ERROR_RESPONSES)
 
     try:
         payload_signature = {
@@ -1048,14 +1067,14 @@ async def handle_data_purchase(
 
         if from_cache:
             with suppress(Exception):
-                await config_store.increment_spent(-selected.amount)
-            with suppress(Exception):
                 await user_store.finalize_gift_claim(user_id)
             return (
                 f"This data was already sent! ✅\n"
                 f"{selected.label} {network.upper()} to {phone}"
             )
 
+        with suppress(Exception):
+            await config_store.increment_spent(selected.amount)
         with suppress(Exception):
             await user_store.finalize_gift_claim(user_id)
 
@@ -1066,21 +1085,15 @@ async def handle_data_purchase(
 
     except DuplicateInProgressError:
         with suppress(Exception):
-            await config_store.increment_spent(-selected.amount)
-        with suppress(Exception):
             await user_store.release_gift_claim(user_id)
         return "Hold tight, your data is already processing! \u23f3"
     except VTUAPIException as exc:
         logger.warning("Data VTU error: %s", exc)
         with suppress(Exception):
-            await config_store.increment_spent(-selected.amount)
-        with suppress(Exception):
             await user_store.release_gift_claim(user_id)
         return random.choice(VTU_ERROR_RESPONSES)
     except Exception:
         logger.exception("Unexpected data execution error")
-        with suppress(Exception):
-            await config_store.increment_spent(-selected.amount)
         with suppress(Exception):
             await user_store.release_gift_claim(user_id)
         return random.choice(VTU_ERROR_RESPONSES)
@@ -1111,6 +1124,21 @@ def select_best_plan(plans: list[DataPlan], target_mb: int) -> Optional[DataPlan
         )
     )
     return candidates[0]
+
+
+def _get_displayable_data_plans(plans: list[DataPlan], limit: int) -> list[DataPlan]:
+    cheapest_by_size: dict[tuple[int, int], DataPlan] = {}
+    for plan in plans:
+        key = (plan.data_amount_mb, plan.validity_days)
+        existing = cheapest_by_size.get(key)
+        if existing is None or plan.amount < existing.amount:
+            cheapest_by_size[key] = plan
+
+    ordered = sorted(
+        cheapest_by_size.values(),
+        key=lambda plan: (plan.amount, plan.data_amount_mb),
+    )
+    return ordered[:limit]
 
 
 def verify_signature(payload: bytes, signature: str) -> bool:
