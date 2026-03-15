@@ -829,15 +829,11 @@ async def handle_birthday_wish(
         return "Something went wrong. Try again in a moment."
 
     config = await config_store.get_config()
-    wish_threshold = float(config.get("wish_score_threshold", 0.6))
-    unlock_threshold = max(
-        wish_threshold,
-        float(config.get("reward_unlock_threshold", 0.85)),
-    )
+    unlock_threshold = float(config.get("reward_unlock_threshold", 0.85))
 
     wish_result = await intent_classifier.score_wish(wish_text)
     score = wish_result.score
-    passed = score >= wish_threshold
+    passed = score >= unlock_threshold
 
     await wish_store.record_wish(
         user_id=user_id,
@@ -850,8 +846,9 @@ async def handle_birthday_wish(
     )
 
     logger.info(
-        "Wish scored: %.2f (reward_gate=%.2f, passed=%s) for user %s",
+        "Wish scored: %.2f (gate=%.2f, unlocked=%s) for user %s | feedback=%s",
         score, unlock_threshold, passed, sender_phone,
+        wish_result.feedback[:80] if wish_result.feedback else "",
     )
 
     attempt_count = await wish_store.count_attempts(user_id)
@@ -865,7 +862,7 @@ async def handle_birthday_wish(
         recent_scores=recent_scores,
     )
 
-    should_unlock = score >= unlock_threshold or consistent_near_miss_unlock
+    should_unlock = passed or consistent_near_miss_unlock
 
     if should_unlock:
         try:
@@ -890,14 +887,14 @@ async def handle_birthday_wish(
                 await giveaway_engine.release_tier(tier)
             return "Something went wrong. Try again in a moment."
 
-        unlock_reason = "direct_score" if score >= unlock_threshold else "consistent_near_miss"
+        unlock_reason = "direct_score" if passed else "consistent_near_miss"
         logger.info(
             "User %s unlocked tier ₦%d (reason=%s, score=%.2f, recent_scores=%s)",
             sender_phone, tier, unlock_reason, score, recent_scores[:3],
         )
         return GiveawayEngine.get_reward_unlock_response(score, display_name)
 
-    if passed:
+    if score >= 0.50:
         return GiveawayEngine.get_near_miss_response(score, attempt_count)
 
     feedback = wish_result.feedback or "Try something more heartfelt!"
@@ -915,7 +912,8 @@ async def handle_birthday_wish(
     else:
         return (
             f"{feedback}\n"
-            f'Tip: just say "Happy birthday Raqib, wishing you the best" and you\'re golden 🌟'
+            f'Tip: try "Happy birthday Raqib!" and add something personal — '
+            f"a prayer, memory, or creative spin 🌟"
         )
 
 

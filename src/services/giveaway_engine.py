@@ -178,37 +178,37 @@ class GiveawayEngine:
 
     @staticmethod
     def get_near_miss_response(score: float, attempt_count: int) -> str:
-        """Encourage users who scored 0.60-0.84 to try harder."""
+        """Encourage users who scored 0.50-0.84 to try harder."""
         pct = f"{score:.0%}"
         if attempt_count <= 1:
             responses = [
                 (
                     f"Not bad! Score: {pct} 🤔\n"
                     "But DashBot needs at least *85%* to unlock rewards 🔥\n\n"
-                    "Add more spice and try again! 🌶️"
+                    "Add a personal touch — mention Raqib by name and make it heartfelt! 🌶️"
                 ),
                 (
                     f"Close close! {pct} is good, but not good ENOUGH 😏\n\n"
-                    "Send a more creative wish! Poem, prayer, freestyle... I believe in you 💪"
+                    "Make it more original! A poem, prayer, freestyle... show some effort! 💪"
                 ),
             ]
         elif attempt_count <= 3:
             responses = [
                 (
                     f"Attempt #{attempt_count}: {pct}. You're getting warm! 🔥\n\n"
-                    "I need FIRE not warm water. Make it personal! 🎯"
+                    "I need FIRE not warm water. Make it personal and sincere! 🎯"
                 ),
                 (
                     f"{pct} again! You're sooo close 😫\n\n"
-                    "Tip: say something Raqib would screenshot. Go all out! 📸"
+                    "Tip: say something Raqib would screenshot — warm, personal, original! 📸"
                 ),
             ]
         else:
             responses = [
                 (
                     f"{pct}. You're persistent, I respect it 🙏\n\n"
-                    'Try something like: "Happy birthday Raqib! Wishing you '
-                    'blessings, success, and everything good..." 🌟'
+                    "Try a heartfelt prayer or a creative freestyle for Raqib — "
+                    "sincerity and originality score highest! 🌟"
                 ),
             ]
         return random.choice(responses)

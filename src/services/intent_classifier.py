@@ -160,51 +160,94 @@ ALWAYS output valid JSON.  Never output anything except the JSON object.
 # ── Wish Scoring Prompt ──────────────────────────────────────────────────────
 
 WISH_SCORING_PROMPT = """\
-You are evaluating a birthday wish sent to Raqib (whose birthday is March 29th).
+You are a birthday-wish evaluator for Raqib (birthday: March 29th).
 
-Your job: score the wish and give brief, warm feedback.
+Score the wish across FIVE dimensions (0–20 each). Be fair and precise — \
+do not inflate or deflate. Evaluate what the person actually wrote.
 
-## Scoring Guide (0.0 to 1.0)
+## Dimensions
 
-- **0.9–1.0**: Heartfelt, personal, creative, or deeply thoughtful. Poems, \
-  long prayers, personal messages, creative wishes.
-- **0.7–0.89**: Genuine and warm but standard. "Happy birthday Raqib, wish you \
-  the best", "HBD bro, more life and success", prayers for the person.
-- **0.5–0.69**: Minimal but valid. "HBD", "happy birthday", "happy bornday", \
-  short one-liners, abbreviations that clearly mean well.
-- **0.3–0.49**: Barely qualifies. Very vague, could be a wish but unclear. \
-  "more life" without context, single emoji.
-- **0.0–0.29**: Not a birthday wish at all. Spam, random text, insults, \
-  completely unrelated messages, gibberish, or requests for airtime/data \
-  without any birthday content.
+### 1. Birthday Relevance (0–20)
+Is this clearly a birthday wish or celebration message?
+- 16–20: Unmistakably a birthday wish — explicitly mentions birthday, \
+  new age, celebration, or uses a culturally recognised birthday greeting.
+- 10–15: Implies birthday context — well-wishes that make sense as birthday \
+  messages but don't explicitly say "birthday".
+- 4–9: Tangentially related — general good wishes with no birthday framing.
+- 0–3: Not a birthday wish at all — off-topic, spam, gibberish, or just \
+  requesting airtime/data with zero birthday content.
 
-## Rules
+### 2. Sincerity (0–20)
+Does the message feel genuine or robotic/transactional?
+- 16–20: Clearly heartfelt — you can feel the person means it. Natural tone, \
+  not copy-paste.
+- 10–15: Genuine but standard — a real wish, nothing fake, just ordinary.
+- 4–9: Feels formulaic or rushed — like the person is going through the motions.
+- 0–3: Clearly insincere, sarcastic, mocking, or purely transactional \
+  ("just give me the airtime").
 
-- Be GENEROUS. If someone is clearly trying to wish Raqib well, even with \
-  poor grammar or brief text, give them at least 0.5.
-- Calibration is important: DashBot unlock gate is usually around 0.85. \
-  If a message clearly says happy birthday to Raqib and includes a sincere \
-  prayer or positive wish, score it in the 0.85-0.95 range.
-- Reserve scores below 0.85 for wishes that are short, vague, or not clearly \
-  directed to Raqib.
-- Nigerian pidgin and slang are valid: "Oga happy birthday o!", "baba long life!", \
-  "more grace my guy", "e ku ojo ibi" (Yoruba), "barka da haihuwa" (Hausa).
-- Religious prayers count as wishes: "God bless your new age", "May Allah grant \
-  you long life", "more blessings on your birthday".
-- Multiple languages are fine.
-- Emojis alone don't qualify unless accompanied by wish text.
-- Don't penalize typos, poor spelling, or voice-to-text artifacts.
+### 3. Personal Touch (0–20)
+Does it feel directed at Raqib specifically?
+- 16–20: Mentions Raqib by name AND includes something specific — a memory, \
+  inside joke, personal compliment, or reference to who he is.
+- 10–15: Addresses Raqib by name with a direct wish.
+- 4–9: Generic wish that could be for anyone ("happy birthday bro").
+- 0–3: Completely impersonal — no name, no direction, no indication of a recipient.
 
-## Output Format (strict JSON only)
+### 4. Warmth & Positivity (0–20)
+Does the message carry emotional warmth — prayers, blessings, joy, love?
+- 16–20: Rich emotional content — prayers, blessings, expressions of love, \
+  hope, or deep appreciation. Religious prayers (Christian, Islamic, any faith) \
+  score highly here.
+- 10–15: Warm and positive — standard well-wishes, "more life", "God bless".
+- 4–9: Neutral — factual or flat tone, not cold but not warm.
+- 0–3: Cold, hostile, insulting, or completely devoid of positive sentiment.
 
-{"score": <0.0-1.0>, "feedback": "<1-2 sentence warm response>"}
+### 5. Originality & Effort (0–20)
+Is this creative, unique, or does it show real effort?
+- 16–20: Outstanding effort — a poem, freestyle, personal story, song lyrics, \
+  detailed prayer, or something clearly composed for this occasion.
+- 10–15: Shows effort — more than a one-liner, thoughtful phrasing, \
+  added details or personal flair.
+- 4–9: Minimal effort — short, standard, could be a quick copy-paste.
+- 0–3: Zero effort — one or two words, emoji-only, or obvious filler.
 
-The feedback should:
-- If score >= 0.5: Be warm and appreciative ("Aww, that's beautiful!", \
-  "Raqib would love this!", "What a sweet message!")
-- If score < 0.5: Be encouraging, not dismissive ("That's nice, but can you \
-  send Raqib a proper birthday wish?", "Almost! Say something special for \
-  Raqib's birthday")
+## Cultural Context (IMPORTANT)
+
+Nigerian English, pidgin, slang, and multilingual wishes are FULLY VALID:
+- Pidgin: "Oga happy birthday o!", "baba more grace my guy", "e go be!", \
+  "God go bless your hustle"
+- Yoruba: "e ku ojo ibi", "ojo ibi ayo ni fun e"
+- Hausa: "barka da haihuwa", "Allah ya kara maka alheri"
+- Igbo: "nnọọ n'ụbọchị ọmụmụ gị"
+- Arabic prayers: "barakallahu feek"
+- Informal: "HBD", "happy bornday", "more wins king"
+Score the SUBSTANCE, not the grammar, spelling, or language register. \
+Voice-to-text artifacts and typos must not reduce scores.
+
+## Anti-Gaming Rules
+
+- A wish that is generic filler padded to seem long scores LOW on originality.
+- Repeated words/phrases to inflate length score LOW on originality and sincerity.
+- Wishes that feel copy-pasted from a template score LOW on sincerity and originality.
+- "Happy birthday, wish you the best, success, long life, prosperity, \
+  blessings" with every buzzword but no real feeling = moderate sincerity at best.
+- If the message is clearly trying to game a scoring system rather than \
+  genuinely celebrating, penalise sincerity heavily.
+
+## Output Format (strict JSON only, nothing else)
+
+{"birthday_relevance": <0-20>, "sincerity": <0-20>, "personal_touch": <0-20>, \
+"warmth": <0-20>, "originality": <0-20>, "total": <0-100>, \
+"feedback": "<1-2 sentence warm response>"}
+
+The "total" field MUST equal the exact sum of the five dimension scores.
+
+Feedback guidelines:
+- total >= 50: Be warm and appreciative — "Raqib would love this!", \
+  "What a beautiful message!", "That's fire! 🔥"
+- total < 50: Be encouraging, not dismissive — "That's a start! Try making \
+  it more personal", "Almost! Put some heart into it for Raqib"
 """
 
 
@@ -284,7 +327,7 @@ class IntentClassifier:
     # ── Wish Scoring ─────────────────────────────────────────────────────────
 
     async def score_wish(self, wish_text: str) -> WishScore:
-        """Score a birthday wish for quality and return warm feedback.
+        """Score a birthday wish using a 5-dimension rubric and return feedback.
 
         Falls back to a heuristic scorer if the LLM is unavailable.
         """
@@ -297,15 +340,19 @@ class IntentClassifier:
                     {"role": "user", "content": wish_text},
                 ],
                 temperature=0.1,
-                max_tokens=200,
+                max_tokens=300,
                 response_format={"type": "json_object"},
             )
             raw = completion.choices[0].message.content or "{}"
             parsed = self._parse_wish_score(raw)
-            calibrated_score = self._calibrate_wish_score(wish_text, parsed.score)
-            if calibrated_score != parsed.score:
+            capped = self._apply_score_guardrails(wish_text, parsed.score)
+            if capped != parsed.score:
+                logger.info(
+                    "Score guardrail applied: %.2f -> %.2f for wish: %s",
+                    parsed.score, capped, wish_text[:60],
+                )
                 return WishScore(
-                    score=calibrated_score,
+                    score=capped,
                     feedback=parsed.feedback,
                     raw_response=parsed.raw_response,
                 )
@@ -368,15 +415,38 @@ class IntentClassifier:
         except json.JSONDecodeError:
             json_match = re.search(r"\{.*\}", raw, re.DOTALL)
             if json_match:
-                data = json.loads(json_match.group())
+                try:
+                    data = json.loads(json_match.group())
+                except json.JSONDecodeError:
+                    return WishScore(score=0.0, feedback="", raw_response=raw)
             else:
                 return WishScore(score=0.0, feedback="", raw_response=raw)
 
-        return WishScore(
-            score=float(data.get("score", 0.0)),
-            feedback=str(data.get("feedback", "")),
-            raw_response=raw,
-        )
+        feedback = str(data.get("feedback", ""))
+
+        if "total" in data and "birthday_relevance" in data:
+            dims = {
+                "birthday_relevance": max(0, min(20, int(data.get("birthday_relevance", 0)))),
+                "sincerity": max(0, min(20, int(data.get("sincerity", 0)))),
+                "personal_touch": max(0, min(20, int(data.get("personal_touch", 0)))),
+                "warmth": max(0, min(20, int(data.get("warmth", 0)))),
+                "originality": max(0, min(20, int(data.get("originality", 0)))),
+            }
+            total = sum(dims.values())
+            score = round(total / 100, 2)
+            score = max(0.0, min(1.0, score))
+
+            dim_summary = " | ".join(f"{k}={v}" for k, v in dims.items())
+            logger.info("Rubric dimensions: %s → total=%d (%.2f)", dim_summary, total, score)
+
+            return WishScore(score=score, feedback=feedback, raw_response=raw)
+
+        if "score" in data:
+            raw_score = float(data.get("score", 0.0))
+            score = round(max(0.0, min(1.0, raw_score)), 2)
+            return WishScore(score=score, feedback=feedback, raw_response=raw)
+
+        return WishScore(score=0.0, feedback=feedback, raw_response=raw)
 
     # ── Phone / Network Normalization ────────────────────────────────────────
 
@@ -492,8 +562,10 @@ class IntentClassifier:
                             raw_response="")
 
     def _fallback_score_wish(self, text: str) -> WishScore:
-        """Simple heuristic wish scorer when LLM is unavailable."""
+        """Heuristic wish scorer when LLM is unavailable — 2-decimal normalized."""
         lowered = text.lower().strip()
+        words = re.findall(r"\b\w+\b", lowered)
+        word_count = len(words)
 
         strong = [
             r"\bhappy\s*(?:birth|born|b)\s*day\b", r"\bmany\s+(?:happy\s+)?returns\b",
@@ -503,51 +575,71 @@ class IntentClassifier:
         medium = [r"\bhbd\b", r"\bbday\b", r"\bmore\s+wins\b", r"\bcongrat"]
         weak = [r"\bbirthday\b", r"\bcelebrat\w*\b", r"\bnew\s+age\b"]
 
-        score = 0.0
+        score = 0.20
         if any(re.search(p, lowered) for p in strong):
-            score = 0.75
+            score = 0.70
         elif any(re.search(p, lowered) for p in medium):
             score = 0.55
         elif any(re.search(p, lowered) for p in weak):
             score = 0.45
-        else:
-            score = 0.2
 
-        # Bonus for longer, more thoughtful messages
-        if len(text.split()) >= 10:
-            score = min(1.0, score + 0.1)
+        if word_count >= 15:
+            score = min(1.0, score + 0.15)
+        elif word_count >= 10:
+            score = min(1.0, score + 0.10)
 
-        if score >= 0.5:
+        score = self._apply_score_guardrails(text, round(score, 2))
+
+        if score >= 0.50:
             feedback = "That's a lovely wish! Raqib appreciates it."
         else:
             feedback = "That's nice, but try sending Raqib a proper birthday wish!"
 
         return WishScore(score=score, feedback=feedback, raw_response="")
 
-    def _calibrate_wish_score(self, wish_text: str, llm_score: float) -> float:
+    @staticmethod
+    def _apply_score_guardrails(wish_text: str, score: float) -> float:
+        """Deterministic caps for clearly deficient wishes. Never boosts scores."""
         lowered = wish_text.lower()
         words = re.findall(r"\b\w+\b", lowered)
         word_count = len(words)
 
-        has_birthday_signal = bool(
+        text_chars = re.sub(r"\s", "", wish_text)
+        emoji_pattern = re.compile(
+            r"[\U0001F600-\U0001F64F\U0001F300-\U0001F5FF"
+            r"\U0001F680-\U0001F6FF\U0001F1E0-\U0001F1FF"
+            r"\U00002702-\U000027B0\U0000FE00-\U0000FE0F"
+            r"\U0001F900-\U0001F9FF\U0001FA00-\U0001FA6F"
+            r"\U0001FA70-\U0001FAFF\U00002600-\U000026FF]+",
+            flags=re.UNICODE,
+        )
+        emoji_chars = len(emoji_pattern.findall(text_chars))
+        total_chars = max(len(text_chars), 1)
+
+        if emoji_chars / total_chars > 0.70 and word_count < 3:
+            return min(score, 0.40)
+
+        birthday_signal = bool(
             re.search(r"\bhappy\s*(?:birth|born|b)\s*day\b", lowered)
             or re.search(r"\bhbd\b", lowered)
             or re.search(r"\bbirthday\b", lowered)
+            or re.search(r"\bbornday\b", lowered)
+            or re.search(r"\bnew\s+age\b", lowered)
+            or re.search(r"\bojo\s+ibi\b", lowered)
+            or re.search(r"\bbarka\s+da\s+haihuwa\b", lowered)
         )
+        if not birthday_signal:
+            score = min(score, 0.50)
 
-        wish_keywords = [
-            "wish", "wishing", "pray", "prayer", "bless", "blessing",
-            "favor", "favour", "success", "prosper", "prosperity",
-            "long life", "more life", "allah", "god",
-        ]
-        has_well_wish_signal = any(k in lowered for k in wish_keywords)
+        if word_count < 5:
+            score = min(score, 0.60)
 
-        if (
-            llm_score < 0.85
-            and has_birthday_signal
-            and has_well_wish_signal
-            and word_count >= 8
-        ):
-            return 0.85
+        if word_count >= 6:
+            word_freq: dict[str, int] = {}
+            for w in words:
+                word_freq[w] = word_freq.get(w, 0) + 1
+            most_common_count = max(word_freq.values()) if word_freq else 0
+            if most_common_count >= 3 and most_common_count / word_count > 0.40:
+                score = min(score, 0.65)
 
-        return llm_score
+        return round(score, 2)
