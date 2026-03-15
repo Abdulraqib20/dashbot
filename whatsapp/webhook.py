@@ -462,15 +462,17 @@ OFF_TOPIC_RESPONSES = [
 ]
 
 BANTER_RECOVERY_RESPONSES = [
-    "Na bait-and-roast game jare \U0001f62d\n\n"
+    "No catch feelings, na cruise ejeh 😭"
     "No vex. Your unlocked cap na *\u20a6{tier:,}*.\n"
     "Pick airtime or data and send number make I run am.",
-    "You got pranked small, no lie \U0001f602\n\n"
-    "But your real ticket still dey: *\u20a6{tier:,}*.\n"
-    "Say airtime/data + number and we move.",
-    "DashBot dey do cruise but no be fraud \U0001f605\n\n"
-    "Your level for this round na *\u20a6{tier:,}*.\n"
-    "Airtime or data? Drop am with number now.",
+
+    "I just whine you small, na cruise werey \U0001f602\n\n"
+    "Your valid tier na *\u20a6{tier:,}*.\n"
+    "Which one you want? Airtime or data.",
+
+    "Na play I dey play, no hard feelings \U0001f60c\n\n"
+    "Your unlocked reward na *\u20a6{tier:,}*.\n"
+    "Airtime or data? Which one you want boss make I run am."
 ]
 
 # Sarcastic responses when someone insults or disrespects Raqib
@@ -638,6 +640,21 @@ def _resolve_delivery_phone(phone: str) -> str:
     if phone != sandbox_phone:
         logger.info("Sandbox mode override: target_phone=%s -> %s", phone, sandbox_phone)
     return sandbox_phone
+
+
+def _should_unlock_on_consistent_near_miss(
+    score: float,
+    unlock_threshold: float,
+    attempt_count: int,
+    recent_scores: list[float],
+) -> bool:
+    return (
+        score < unlock_threshold
+        and score >= 0.8
+        and attempt_count >= 3
+        and len(recent_scores) == 3
+        and min(recent_scores) >= 0.75
+    )
 
 
 async def handle_message(
@@ -837,7 +854,20 @@ async def handle_birthday_wish(
         score, unlock_threshold, passed, sender_phone,
     )
 
-    if score >= unlock_threshold:
+    attempt_count = await wish_store.count_attempts(user_id)
+    recent_attempts = await wish_store.get_attempts(user_id, limit=3)
+    recent_scores = [float(a.get("score", 0)) for a in recent_attempts]
+
+    consistent_near_miss_unlock = _should_unlock_on_consistent_near_miss(
+        score=score,
+        unlock_threshold=unlock_threshold,
+        attempt_count=attempt_count,
+        recent_scores=recent_scores,
+    )
+
+    should_unlock = score >= unlock_threshold or consistent_near_miss_unlock
+
+    if should_unlock:
         try:
             tier = await giveaway_engine.assign_tier(score)
         except RuntimeError:
@@ -860,14 +890,16 @@ async def handle_birthday_wish(
                 await giveaway_engine.release_tier(tier)
             return "Something went wrong. Try again in a moment."
 
-        logger.info("User %s unlocked tier ₦%d", sender_phone, tier)
+        unlock_reason = "direct_score" if score >= unlock_threshold else "consistent_near_miss"
+        logger.info(
+            "User %s unlocked tier ₦%d (reason=%s, score=%.2f, recent_scores=%s)",
+            sender_phone, tier, unlock_reason, score, recent_scores[:3],
+        )
         return GiveawayEngine.get_reward_unlock_response(score, display_name)
 
     if passed:
-        attempt_count = await wish_store.count_attempts(user_id)
         return GiveawayEngine.get_near_miss_response(score, attempt_count)
 
-    attempt_count = await wish_store.count_attempts(user_id)
     feedback = wish_result.feedback or "Try something more heartfelt!"
 
     if attempt_count <= 1:

@@ -182,6 +182,11 @@ Your job: score the wish and give brief, warm feedback.
 
 - Be GENEROUS. If someone is clearly trying to wish Raqib well, even with \
   poor grammar or brief text, give them at least 0.5.
+- Calibration is important: DashBot unlock gate is usually around 0.85. \
+  If a message clearly says happy birthday to Raqib and includes a sincere \
+  prayer or positive wish, score it in the 0.85-0.95 range.
+- Reserve scores below 0.85 for wishes that are short, vague, or not clearly \
+  directed to Raqib.
 - Nigerian pidgin and slang are valid: "Oga happy birthday o!", "baba long life!", \
   "more grace my guy", "e ku ojo ibi" (Yoruba), "barka da haihuwa" (Hausa).
 - Religious prayers count as wishes: "God bless your new age", "May Allah grant \
@@ -291,12 +296,20 @@ class IntentClassifier:
                     {"role": "system", "content": WISH_SCORING_PROMPT},
                     {"role": "user", "content": wish_text},
                 ],
-                temperature=0.3,
+                temperature=0.1,
                 max_tokens=200,
                 response_format={"type": "json_object"},
             )
             raw = completion.choices[0].message.content or "{}"
-            return self._parse_wish_score(raw)
+            parsed = self._parse_wish_score(raw)
+            calibrated_score = self._calibrate_wish_score(wish_text, parsed.score)
+            if calibrated_score != parsed.score:
+                return WishScore(
+                    score=calibrated_score,
+                    feedback=parsed.feedback,
+                    raw_response=parsed.raw_response,
+                )
+            return parsed
 
         except Exception as exc:
             logger.warning("LLM wish scoring failed, using fallback: %s", exc)
@@ -510,3 +523,31 @@ class IntentClassifier:
             feedback = "That's nice, but try sending Raqib a proper birthday wish!"
 
         return WishScore(score=score, feedback=feedback, raw_response="")
+
+    def _calibrate_wish_score(self, wish_text: str, llm_score: float) -> float:
+        lowered = wish_text.lower()
+        words = re.findall(r"\b\w+\b", lowered)
+        word_count = len(words)
+
+        has_birthday_signal = bool(
+            re.search(r"\bhappy\s*(?:birth|born|b)\s*day\b", lowered)
+            or re.search(r"\bhbd\b", lowered)
+            or re.search(r"\bbirthday\b", lowered)
+        )
+
+        wish_keywords = [
+            "wish", "wishing", "pray", "prayer", "bless", "blessing",
+            "favor", "favour", "success", "prosper", "prosperity",
+            "long life", "more life", "allah", "god",
+        ]
+        has_well_wish_signal = any(k in lowered for k in wish_keywords)
+
+        if (
+            llm_score < 0.85
+            and has_birthday_signal
+            and has_well_wish_signal
+            and word_count >= 8
+        ):
+            return 0.85
+
+        return llm_score
