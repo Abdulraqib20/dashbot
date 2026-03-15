@@ -182,6 +182,27 @@ def test_apply_score_guardrails_caps_short_wish(classifier: IntentClassifier):
     assert score <= 0.60
 
 
+def test_quality_scaling_boosts_genuine_wish(classifier: IntentClassifier):
+    scaled = IntentClassifier._apply_quality_scaling(
+        "Happy birthday Raqib! Wishing you the very best my bro!", 0.78,
+    )
+    assert scaled >= 0.85
+
+
+def test_quality_scaling_no_boost_without_name(classifier: IntentClassifier):
+    scaled = IntentClassifier._apply_quality_scaling(
+        "Happy birthday! Wishing you the very best this year!", 0.78,
+    )
+    assert scaled == 0.78
+
+
+def test_quality_scaling_no_boost_below_threshold(classifier: IntentClassifier):
+    scaled = IntentClassifier._apply_quality_scaling(
+        "Happy birthday Raqib bro!", 0.55,
+    )
+    assert scaled == 0.55
+
+
 def test_consistent_near_miss_unlock_rule():
     assert webhook._should_unlock_on_consistent_near_miss(
         score=0.8,

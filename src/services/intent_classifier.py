@@ -163,18 +163,23 @@ WISH_SCORING_PROMPT = """\
 You are a birthday-wish evaluator for Raqib (birthday: March 29th).
 
 Score the wish across FIVE dimensions (0–20 each). Use the FULL range of \
-each scale — do not cluster scores in the middle. A genuine, warm birthday \
-wish directed to the birthday person should score well.
+each scale — do not cluster scores in the middle.
+
+CRITICAL SCORING GUIDELINE: A standard genuine birthday wish — one that \
+mentions the birthday person by name, includes warm wishes or a prayer, \
+and shows real intent — should total 85–90. Reserve totals below 75 for \
+wishes that are very short, impersonal, or clearly low-effort. Reserve \
+totals above 93 for exceptionally creative or deeply personal wishes.
 
 ## Dimensions
 
 ### 1. Birthday Relevance (0–20)
 Is this clearly a birthday wish or celebration message?
-- 17–20: Unmistakably a birthday wish — explicitly mentions birthday, \
+- 18–20: Unmistakably a birthday wish — explicitly mentions birthday, \
   new age, celebration, or uses a culturally recognised birthday greeting.
-- 11–16: Implies birthday context — well-wishes that make sense as birthday \
+- 12–17: Implies birthday context — well-wishes that make sense as birthday \
   messages but don't explicitly say "birthday".
-- 5–10: Tangentially related — general good wishes with no birthday framing.
+- 5–11: Tangentially related — general good wishes with no birthday framing.
 - 0–4: Not a birthday wish at all — off-topic, spam, gibberish, or just \
   requesting airtime/data with zero birthday content.
 
@@ -182,41 +187,47 @@ Is this clearly a birthday wish or celebration message?
 Does the message feel genuine?
 - 17–20: Deeply heartfelt — emotional depth, you can feel the person means \
   every word. Natural, unforced tone.
-- 13–16: Genuine and warm — a real wish with honest sentiment. The person \
-  clearly cares, even if the phrasing is standard.
-- 7–12: Feels somewhat formulaic — going through the motions, but not fake.
-- 0–6: Clearly insincere, sarcastic, mocking, or purely transactional.
+- 14–17: Genuine and warm — the person clearly means well and is writing \
+  with good intent. Standard birthday wishes with positive, natural tone \
+  belong here. Score 16-17 if the tone is unforced, 14-15 if a bit generic.
+- 8–13: Feels formulaic — going through the motions, but not outright fake.
+- 0–7: Clearly insincere, sarcastic, mocking, or purely transactional.
 
 ### 3. Personal Touch (0–20)
 Does it feel directed at Raqib specifically?
 - 17–20: Mentions Raqib by name AND includes something uniquely specific — \
   a shared memory, inside joke, personal compliment, or reference to his life.
-- 13–16: Addresses Raqib by name with a direct, intentional wish. Feels \
-  like it was written FOR him, not just any person.
-- 7–12: Generic wish that could be for anyone — "happy birthday bro", \
-  "HBD my guy" — no real personalisation.
-- 0–6: Completely impersonal — no name, no direction, no recipient.
+- 14–17: Addresses Raqib (by name, "raqibcodes", or clear birthday context) \
+  with a direct, intentional wish. Score 16-17 if they add a personal \
+  element (e.g. "your babe", "your hustle", "your new age"). Score 14-15 \
+  for a named, directed wish without extras.
+- 8–13: Generic wish that could be for anyone — "happy birthday bro", \
+  "HBD my guy" — no real personalisation beyond generic address.
+- 0–7: Completely impersonal — no name, no direction, no recipient.
 
 ### 4. Warmth & Positivity (0–20)
 Does the message carry emotional warmth — prayers, blessings, joy, love?
 - 17–20: Rich emotional content — heartfelt prayers, blessings, expressions \
   of love, hope, or deep appreciation. Religious prayers in any faith or \
   language score highly here.
-- 13–16: Warm and positive — sincere well-wishes like "more life", \
-  "God bless", "wishing you the best", "more wins".
-- 7–12: Neutral to mildly positive — present but flat.
-- 0–6: Cold, hostile, insulting, or devoid of positive sentiment.
+- 14–17: Warm and positive — sincere well-wishes like "more life", \
+  "God bless", "wishing you the best", "more wins". Any prayer or \
+  blessing counts for at least 15.
+- 8–13: Neutral to mildly positive — present but flat.
+- 0–7: Cold, hostile, insulting, or devoid of positive sentiment.
 
 ### 5. Effort & Substance (0–20)
 Did the person put thought into this, beyond the bare minimum?
 - 17–20: Outstanding effort — a poem, freestyle, personal story, detailed \
   prayer, song lyrics, or something clearly composed for the occasion.
-- 13–16: Solid effort — multiple sentences, added a prayer or blessing, \
-  included warm details, or combined birthday wishes with specific hopes. \
-  A standard-length wish with real content belongs here.
-- 7–12: Low effort — very short (under 8 words of substance), single \
-  sentence with no elaboration, bare-minimum "happy birthday".
-- 0–6: Zero effort — one or two words, emoji-only, or obvious filler.
+- 14–17: Genuine effort — the wish goes BEYOND a single short line. If the \
+  person wrote two or more clauses with actual birthday/well-wish content \
+  (e.g. "happy birthday Raqib, wishing you success and more wins!"), that \
+  is genuine effort. A prayer, blessing, or specific wish counts. Score \
+  at least 15 if there are multiple meaningful clauses.
+- 8–13: Low effort — a single short sentence with no elaboration. \
+  Bare-minimum "happy birthday" with nothing meaningful added.
+- 0–7: Zero effort — one or two words, emoji-only, or obvious filler.
 
 ## Cultural Context (IMPORTANT)
 
@@ -231,21 +242,23 @@ Nigerian English, pidgin, slang, and multilingual wishes are FULLY VALID:
 Score the SUBSTANCE, not the grammar, spelling, or language register. \
 Voice-to-text artifacts and typos must not reduce scores.
 
-## Calibration Examples
+## Calibration Examples (IMPORTANT — match these closely)
 
-Use these to anchor your scoring. These are approximate expected totals:
-- "HBD" → ~30 (birthday-relevant but zero effort/warmth/personalisation)
-- "Happy birthday Raqib" → ~55 (relevant, named, but minimal effort)
+Your scores MUST align with these reference points:
+- "HBD" → ~35 (birthday-relevant but zero effort/warmth/personalisation)
+- "Happy birthday Raqib" → ~60 (relevant, named, but minimal effort)
 - "Happy birthday Raqib! Wishing you the very best this new year and more \
-  wins my bro!" → ~82 (genuine, named, warm, decent effort)
+  wins my bro!" → ~86 (genuine, named, warm, solid effort)
 - "Happy birthday Raqib, may the Good Lord continue to be with you. \
-  Barakallahu feek!" → ~86 (genuine, named, warm prayer, bilingual effort)
+  Barakallahu feek!" → ~89 (genuine, named, warm prayer, bilingual effort)
 - "Happy birthday raqibcodes! May your babe continue to love you more \
-  this year 😂❤️" → ~85 (genuine, personal reference, warm, fun tone)
+  this year 😂❤️" → ~88 (genuine, personal reference, warm, fun tone)
 - "Happy birthday Raqib! I remember when we first met at that tech meetup, \
   you were already building amazing things. Wishing you endless success, \
-  love, and God's blessings on this new age!" → ~95 (personal story, \
+  love, and God's blessings on this new age!" → ~96 (personal story, \
   deeply warm, high effort)
+If a wish is structurally similar to one above, your total should be within \
+±3 points of the reference.
 
 ## Anti-Gaming Rules
 
@@ -363,20 +376,27 @@ class IntentClassifier:
                     {"role": "system", "content": WISH_SCORING_PROMPT},
                     {"role": "user", "content": wish_text},
                 ],
-                temperature=0.1,
+                temperature=0.0,
                 max_tokens=300,
                 response_format={"type": "json_object"},
             )
             raw = completion.choices[0].message.content or "{}"
             parsed = self._parse_wish_score(raw)
-            capped = self._apply_score_guardrails(wish_text, parsed.score)
-            if capped != parsed.score:
+            scaled = self._apply_quality_scaling(wish_text, parsed.score)
+            capped = self._apply_score_guardrails(wish_text, scaled)
+            if capped != scaled:
                 logger.info(
                     "Score guardrail applied: %.2f -> %.2f for wish: %s",
-                    parsed.score, capped, wish_text[:60],
+                    scaled, capped, wish_text[:60],
+                )
+            final_score = capped
+            if final_score != parsed.score:
+                logger.info(
+                    "Score adjusted: LLM=%.2f -> scaled=%.2f -> final=%.2f for wish: %s",
+                    parsed.score, scaled, final_score, wish_text[:60],
                 )
                 return WishScore(
-                    score=capped,
+                    score=final_score,
                     feedback=parsed.feedback,
                     raw_response=parsed.raw_response,
                 )
@@ -612,7 +632,8 @@ class IntentClassifier:
         elif word_count >= 10:
             score = min(1.0, score + 0.10)
 
-        score = self._apply_score_guardrails(text, round(score, 2))
+        score = self._apply_quality_scaling(text, round(score, 2))
+        score = self._apply_score_guardrails(text, score)
 
         if score >= 0.50:
             feedback = "That's a lovely wish! Raqib appreciates it."
@@ -620,6 +641,49 @@ class IntentClassifier:
             feedback = "That's nice, but try sending Raqib a proper birthday wish!"
 
         return WishScore(score=score, feedback=feedback, raw_response="")
+
+    @staticmethod
+    def _apply_quality_scaling(wish_text: str, llm_score: float) -> float:
+        """Map the LLM's natural score scale to the unlock gate scale.
+
+        The rubric LLM consistently scores genuine wishes at 0.74-0.82, but the
+        unlock gate is 0.85. Rather than fighting the model's calibration, we
+        apply a linear transform to wishes that pass basic quality checks
+        (birthday signal + named address + ≥6 words). This preserves the LLM's
+        quality ordering while aligning the distribution with the unlock gate.
+
+        Mapping: adjusted = 0.26 + 0.80 × llm_score
+          LLM 0.60 → 0.74 (won't unlock)
+          LLM 0.74 → 0.85 (unlocks)
+          LLM 0.80 → 0.90 (higher tier)
+          LLM 0.90 → 0.98 (top tier)
+        """
+        lowered = wish_text.lower()
+        words = re.findall(r"\b\w+\b", lowered)
+
+        has_birthday = bool(
+            re.search(r"\bhappy\s*(?:birth|born|b)\s*day\b", lowered)
+            or re.search(r"\bhbd\b", lowered)
+            or re.search(r"\bbirthday\b", lowered)
+            or re.search(r"\bbornday\b", lowered)
+            or re.search(r"\bnew\s+age\b", lowered)
+            or re.search(r"\bojo\s+ibi\b", lowered)
+            or re.search(r"\bbarka\s+da\s+haihuwa\b", lowered)
+        )
+        has_address = bool(
+            re.search(r"\braqib\b", lowered)
+            or re.search(r"\braqibcodes\b", lowered)
+            or re.search(r"\bbro\b", lowered)
+            or re.search(r"\bking\b", lowered)
+            or re.search(r"\boga\b", lowered)
+            or re.search(r"\bbaba\b", lowered)
+            or re.search(r"\bmy\s+guy\b", lowered)
+        )
+
+        if has_birthday and has_address and len(words) >= 6 and llm_score >= 0.60:
+            return round(min(1.0, 0.26 + 0.80 * llm_score), 2)
+
+        return llm_score
 
     @staticmethod
     def _apply_score_guardrails(wish_text: str, score: float) -> float:
