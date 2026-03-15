@@ -99,62 +99,62 @@ _initialized = False
 
 GREETING_NEW_USER = (
     "Hey, I'm *DashBot*!\n\n"
-    "You came for free data abi? I rate the hustle. \U0001f602\n\n"
+    "You came for free data abi? I rate the hustle. 😂\n\n"
     "My guy, *Raqib*, dey do birthday giveaway for *March 29*.\n\n"
     "Wish am first.\n"
-    "No wish = no shishi. \U0001f381"
+    "No wish = no shishi. 🎁"
 )
 
 GREETING_QUALIFIED = (
-    "Yoo you're back! \U0001f6f8\n"
+    "Yoo you're back! 🛸\n"
     "You've unlocked a reward!\n"
     "Tell me what you want, airtime or data.\n"
-    "Just tell me the amount, network, and phone number \U0001f60f"
+    "Just tell me the amount, network, and phone number 😏"
 )
 
 HELP_TEXT = (
-    "*DashBot* \U0001f389\n\n"
+    "*DashBot* 🎉\n\n"
     "*Step 1:* Send Raqib a birthday wish (prayer, shoutout, poem, anything)\n"
     "*Step 2:* Once accepted, request your gift!\n\n"
     "Airtime or data, any network, any Nigerian number. Just type naturally!"
 )
 
 WISH_PROMPT_FOR_UNQUALIFIED = (
-    "You wan collect without greeting celebrant? Wild \U0001f602\n\n"
+    "You wan collect without greeting celebrant? Wild 😂\n\n"
     "Drop a *fire* birthday message for my guy, *Raqib*.\n"
-    "Score 85%+ and you unlock a reward! \U0001f525"
+    "Score 85%+ and you unlock a reward! 🔥"
 )
 
 GIVEAWAY_PAUSED = (
-    "Giveaway is on a quick break rn \u23f8\ufe0f\n"
+    "Giveaway is on a quick break rn ⏸️\n"
     "Check back soon!"
 )
 
 # GIFT_ALREADY_CLAIMED = (
-#     "You don collect your gift already nau! \U0001f381\n\n"
-#     "Omo you calm down, no be buffet line \U0001f602\n\n"
+#     "You don collect your gift already nau! 🎁\n\n"
+#     "Omo you calm down, no be buffet line 😂\n\n"
 #     "One person, one gift. Rest abeg."
 # )
 
 GIFT_ALREADY_CLAIMED = (
     "No be Gadus be this?! 👀\n\n"
-    "You don collect your gift already nau! \U0001f381\n\n"
+    "You don collect your gift already nau! 🎁\n\n"
     "One person, one gift. Rest abeg."
 )
 
 BUDGET_EXHAUSTED = (
-    "Ahh, vault don empty \U0001f62d\n"
+    "Ahh, vault don empty 😭\n"
     "Money don burn finish.\n"
     "Giveaway don finish."
 )
 
 CONFUSED_RESPONSE = (
-    "I no understand that one o \U0001f914\n"
+    "I no understand that one o 🤔\n"
     "Type *help* to see how it works!"
 )
 
 MISSING_PHONE = (
-    "Who I wan send am give? \U0001F602\n\n"
+    "Who I wan send am give? 😂\n\n"
     'Try like: "Send {amount} {network} airtime to 08012345678"'
 )
 
@@ -169,21 +169,21 @@ MISSING_AMOUNT = (
 )
 
 MISSING_DATA_SIZE = (
-    "Be specific abeg \U0001f60c\n"
+    "Be specific abeg 😌\n"
     "How much data?\n"
     "Tell me the size and network"
 )
 
 NON_TEXT_MESSAGE = (
-    "I only read text for now! \U0001f4dd\n"
+    "I only read text for now! 📝\n"
     "Type your birthday wish or airtime/data request."
 )
 
 # Fun error messages (randomly picked when VTU fails)
 VTU_ERROR_RESPONSES = [
-    "Network do us strong thing \U0001f629\nRun am again in a minute.",
-    "Server dey form hard guy \U0001f611\nRetry now, e fit work.",
-    "Omo the network wahala'd us \U0001f611\nTry again shortly, we go sort am!",
+    "Network do us strong thing 😩\nRun am again in a minute.",
+    "Server dey form hard guy 😑\nRetry now, e fit work.",
+    "Omo the network wahala'd us 😑\nTry again shortly, we go sort am!",
 ]
 
 
@@ -378,7 +378,7 @@ async def process_incoming_message(message: dict[str, Any]) -> None:
             session = await message_store.get_or_create_session(wa_phone)
 
     if message_type != "text":
-        logger.info("\u2709\ufe0f  USER [%s]: <%s message>", wa_phone, message_type)
+        logger.info("✉️  USER [%s]: <%s message>", wa_phone, message_type)
         if session and message_store:
             with suppress(Exception):
                 await message_store.record_inbound(
@@ -398,7 +398,7 @@ async def process_incoming_message(message: dict[str, Any]) -> None:
     if not text:
         return
 
-    logger.info("\u2709\ufe0f  USER [%s] (%s): %s", wa_phone, display_name or "?", text[:200])
+    logger.info("✉️  USER [%s] (%s): %s", wa_phone, display_name or "?", text[:200])
 
     # Load recent conversation context for this user
     convo_history = await _get_convo_context(wa_phone)
@@ -410,7 +410,7 @@ async def process_incoming_message(message: dict[str, Any]) -> None:
         metadata=metadata,
     )
     await whatsapp_client.send_text_message(wa_phone, response)
-    logger.info("\U0001f916 BOT  -> [%s]: %s", wa_phone, response[:200])
+    logger.info("🤖 BOT  -> [%s]: %s", wa_phone, response[:200])
 
     if session and message_store:
         user_id = metadata.get("user_id")
@@ -453,11 +453,11 @@ def _greet(name: Optional[str], template: str) -> str:
 
 
 OFF_TOPIC_RESPONSES = [
-    "Lol I'm just a birthday bot o! \U0001f602\n"
+    "Lol I'm just a birthday bot o! 😂\n"
     "Send Raqib a birthday wish and grab your free airtime/data.",
-    "Haha nice try but I only do birthday vibes + free airtime/data! \U0001f389\n"
+    "Haha nice try but I only do birthday vibes + free airtime/data! 🎉\n"
     "Drop a wish for Raqib and let's go!",
-    "That's above my pay grade fam \U0001f602\n"
+    "That's above my pay grade fam 😂\n"
     "I just give out free airtime/data for Raqib's birthday. Wish him happy birthday to start!",
 ]
 
@@ -466,26 +466,26 @@ BANTER_RECOVERY_RESPONSES = [
     "No vex. Your unlocked cap na *\u20a6{tier:,}*.\n"
     "Pick airtime or data and send number make I run am.",
 
-    "I just whine you small, na cruise werey \U0001f602\n\n"
+    "I just whine you small, na cruise werey 😂\n\n"
     "Your valid tier na *\u20a6{tier:,}*.\n"
     "Which one you want? Airtime or data.",
 
-    "Na play I dey play, no hard feelings \U0001f60c\n\n"
+    "Na play I dey play, no hard feelings 😌\n\n"
     "Your unlocked reward na *\u20a6{tier:,}*.\n"
     "Airtime or data? Which one you want boss make I run am."
 ]
 
 # Sarcastic responses when someone insults or disrespects Raqib
 RAQIB_DEFENSE_RESPONSES = [
-    "Omo watch your mouth o! \U0001f624 Raqib is out here giving FREE airtime on his birthday "
-    "and you're here catching feelings? Show some respect abeg! \U0001f389",
-    "Hol' up \u270b You're really disrespecting the guy who's literally giving away free "
-    "airtime/data?? On HIS birthday?? The audacity \U0001f480\U0001f602",
-    "Ahn ahn! Na the person wey dey dash free credit you dey abuse? \U0001f62d "
-    "You no real oo. Apologize and send him a birthday wish joor!\U0001f382",
-    "Bros calm down na \U0001f602 Raqib is literally spending his own money to give you "
-    "FREE stuff and this is how you thank him? Drop a wish and be nice! \U0001f381",
-    "You're insulting the birthday boy?? The one giving you FREE airtime?? \U0001f624\U0001f602 "
+    "Omo watch your mouth o! 😤 Raqib is out here giving FREE airtime on his birthday "
+    "and you're here catching feelings? Show some respect abeg! 🎉",
+    "Hol' up ✋ You're really disrespecting the guy who's literally giving away free "
+    "airtime/data?? On HIS birthday?? The audacity 💀😂",
+    "Ahn ahn! Na the person wey dey dash free credit you dey abuse? 😭 "
+    "You no real oo. Apologize and send him a birthday wish joor!🎂",
+    "Bros calm down na 😂 Raqib is literally spending his own money to give you "
+    "FREE stuff and this is how you thank him? Drop a wish and be nice! 🎁",
+    "You're insulting the birthday boy?? The one giving you FREE airtime?? 😤😂 "
     "Try again with a birthday wish and maybe he'll forgive you!",
 ]
 
@@ -787,8 +787,8 @@ async def handle_message(
         first = name.split()[0] if name else None
         prefix = f"{first}, send" if first and random.random() < 0.5 else "Send"
         return (
-            f"{prefix} Raqib a *birthday wish* first to unlock your reward! \U0001f382\n"
-            "Score 85%+ and you're in! A prayer, poem, or anything heartfelt \U0001f525"
+            f"{prefix} Raqib a *birthday wish* first to unlock your reward! 🎂\n"
+            "Score 85%+ and you're in! A prayer, poem, or anything heartfelt 🔥"
         )
 
     # 8. User HAS a reward tier — handle their gift request (bait-and-roast)
@@ -806,8 +806,8 @@ async def handle_message(
 
     if parsed.intent == "birthday_wish":
         return (
-            "Raqib says thanks! \U0001f970 You already unlocked your reward!\n"
-            'Claim it now! E.g. "Send 200 MTN airtime to 08012345678" \U0001f60f'
+            "Raqib says thanks! 🥰 You already unlocked your reward!\n"
+            'Claim it now! E.g. "Send 200 MTN airtime to 08012345678" 😏'
         )
 
     return CONFUSED_RESPONSE
@@ -882,8 +882,8 @@ async def handle_birthday_wish(
             if not was_set:
                 await giveaway_engine.release_tier(tier)
                 return (
-                    "You already unlocked your reward! \U0001f389\n"
-                    'Claim it now! E.g. "Send 200 MTN airtime to 08012345678" \U0001f60f'
+                    "You already unlocked your reward! 🎉\n"
+                    'Claim it now! E.g. "Send 200 MTN airtime to 08012345678" 😏'
                 )
         except Exception:
             with suppress(Exception):
@@ -905,17 +905,17 @@ async def handle_birthday_wish(
     if attempt_count <= 1:
         return (
             f"{feedback}\n"
-            f"Send Raqib a proper birthday wish! A prayer, shoutout, anything real \U0001f60a"
+            f"Send Raqib a proper birthday wish! A prayer, shoutout, anything real 😊"
         )
     elif attempt_count <= 3:
         return (
             f"{feedback}\n"
-            f"Attempt #{attempt_count}. You're close! Just wish Raqib happy birthday for real \U0001f4aa"
+            f"Attempt #{attempt_count}. You're close! Just wish Raqib happy birthday for real 💪"
         )
     else:
         return (
             f"{feedback}\n"
-            f'Tip: just say "Happy birthday Raqib, wishing you the best" and you\'re golden \U0001f31f'
+            f'Tip: just say "Happy birthday Raqib, wishing you the best" and you\'re golden 🌟'
         )
 
 
@@ -944,7 +944,7 @@ async def handle_airtime_purchase(
         ]
         options_list = "\n".join(airtime_options)
         return (
-            f"How much airtime? \U0001f60f\n\n"
+            f"How much airtime? 😏\n\n"
             f"{options_list}\n\n"
             f"Tell me the amount, network, and phone number!"
         )
@@ -1051,7 +1051,7 @@ async def handle_airtime_purchase(
             with suppress(Exception):
                 await user_store.finalize_gift_claim(user_id)
             return (
-                f"This airtime was already sent! \u2705\n"
+                f"This airtime was already sent! ✅\n"
                 f"\u20a6{amount:,.0f} {network.upper()} to {delivery_phone}"
             )
 
@@ -1061,14 +1061,14 @@ async def handle_airtime_purchase(
             await user_store.finalize_gift_claim(user_id)
 
         return (
-            f"\u20a6{amount:,.0f} {network.upper()} airtime sent to {delivery_phone}! \U0001f389\n\n"
-            f"Enjoy! It's Raqib's birthday treat \U0001f382 Tell your friends to come get theirs too!"
+            f"\u20a6{amount:,.0f} {network.upper()} airtime sent to {delivery_phone}! 🎉\n\n"
+            f"Enjoy! It's Raqib's birthday treat 🎂 Tell your friends to come get theirs too!"
         )
 
     except DuplicateInProgressError:
         with suppress(Exception):
             await user_store.release_gift_claim(user_id)
-        return "Hold tight, your airtime is already processing! \u23f3"
+        return "Hold tight, your airtime is already processing! ⏳"
     except VTUAPIException as exc:
         logger.warning("Airtime VTU error: %s", exc)
         with suppress(Exception):
@@ -1129,7 +1129,7 @@ async def handle_data_purchase(
                     return (
                         f"Here are {network.upper()} data plans:\n\n"
                         f"{plans_list}\n\n"
-                        f"Tell me which size! \U0001f60f"
+                        f"Tell me which size! 😏"
                     )
             except Exception:
                 pass
@@ -1317,14 +1317,14 @@ async def handle_data_purchase(
             await user_store.finalize_gift_claim(user_id)
 
         return (
-            f"{selected.label} {network.upper()} data sent to {delivery_phone}! \U0001f389\n\n"
-            f"Enjoy! It's Raqib's birthday treat \U0001f382 Tell your friends to come get theirs too!"
+            f"{selected.label} {network.upper()} data sent to {delivery_phone}! 🎉\n\n"
+            f"Enjoy! It's Raqib's birthday treat 🎂 Tell your friends to come get theirs too!"
         )
 
     except DuplicateInProgressError:
         with suppress(Exception):
             await user_store.release_gift_claim(user_id)
-        return "Hold tight, your data is already processing! \u23f3"
+        return "Hold tight, your data is already processing! ⏳"
     except VTUAPIException as exc:
         logger.warning("Data VTU error: %s", exc)
         with suppress(Exception):
@@ -1343,7 +1343,7 @@ async def handle_balance_check() -> str:
     try:
         info = await vtu_service.get_balance()
         balance = info.get("balance", 0)
-        return f"DashBot Giveaway Balance: \u20a6{balance:,.2f} \U0001f4b0"
+        return f"DashBot Giveaway Balance: \u20a6{balance:,.2f} 💰"
     except Exception:
         logger.exception("Balance check failed")
         return "Couldn't check balance right now. Try again shortly."
