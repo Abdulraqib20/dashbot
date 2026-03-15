@@ -101,8 +101,8 @@ GREETING_NEW_USER = (
     "Hey, I'm *DashBot*!\n\n"
     "You came for free data abi? I rate the hustle. 😂\n\n"
     "My guy, *Raqib*, dey do birthday giveaway for *March 29*.\n\n"
-    "Wish am first.\n"
-    "No wish = no shishi. 🎁"
+    "Drop a 🔥 birthday wish for him — make it *personal*, *warm*, and *sincere*.\n"
+    "Score 85%+ and you unlock free airtime or data! 🎁"
 )
 
 GREETING_QUALIFIED = (
@@ -114,8 +114,12 @@ GREETING_QUALIFIED = (
 
 HELP_TEXT = (
     "*DashBot* 🎉\n\n"
-    "*Step 1:* Send Raqib a birthday wish (prayer, shoutout, poem, anything)\n"
-    "*Step 2:* Once accepted, request your gift!\n\n"
+    "*Step 1:* Send Raqib a birthday wish\n"
+    "*Step 2:* Score *85%+* and unlock a reward!\n\n"
+    "💡 *What scores high:*\n"
+    "• Mention *Raqib* by name\n"
+    "• Add a prayer, blessing, or heartfelt message\n"
+    "• Make it personal and warm — poems, pidgin, freestyle all count!\n\n"
     "Airtime or data, any network, any Nigerian number. Just type naturally!"
 )
 

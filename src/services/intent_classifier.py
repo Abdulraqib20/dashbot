@@ -162,55 +162,61 @@ ALWAYS output valid JSON.  Never output anything except the JSON object.
 WISH_SCORING_PROMPT = """\
 You are a birthday-wish evaluator for Raqib (birthday: March 29th).
 
-Score the wish across FIVE dimensions (0–20 each). Be fair and precise — \
-do not inflate or deflate. Evaluate what the person actually wrote.
+Score the wish across FIVE dimensions (0–20 each). Use the FULL range of \
+each scale — do not cluster scores in the middle. A genuine, warm birthday \
+wish directed to the birthday person should score well.
 
 ## Dimensions
 
 ### 1. Birthday Relevance (0–20)
 Is this clearly a birthday wish or celebration message?
-- 16–20: Unmistakably a birthday wish — explicitly mentions birthday, \
+- 17–20: Unmistakably a birthday wish — explicitly mentions birthday, \
   new age, celebration, or uses a culturally recognised birthday greeting.
-- 10–15: Implies birthday context — well-wishes that make sense as birthday \
+- 11–16: Implies birthday context — well-wishes that make sense as birthday \
   messages but don't explicitly say "birthday".
-- 4–9: Tangentially related — general good wishes with no birthday framing.
-- 0–3: Not a birthday wish at all — off-topic, spam, gibberish, or just \
+- 5–10: Tangentially related — general good wishes with no birthday framing.
+- 0–4: Not a birthday wish at all — off-topic, spam, gibberish, or just \
   requesting airtime/data with zero birthday content.
 
 ### 2. Sincerity (0–20)
-Does the message feel genuine or robotic/transactional?
-- 16–20: Clearly heartfelt — you can feel the person means it. Natural tone, \
-  not copy-paste.
-- 10–15: Genuine but standard — a real wish, nothing fake, just ordinary.
-- 4–9: Feels formulaic or rushed — like the person is going through the motions.
-- 0–3: Clearly insincere, sarcastic, mocking, or purely transactional \
-  ("just give me the airtime").
+Does the message feel genuine?
+- 17–20: Deeply heartfelt — emotional depth, you can feel the person means \
+  every word. Natural, unforced tone.
+- 13–16: Genuine and warm — a real wish with honest sentiment. The person \
+  clearly cares, even if the phrasing is standard.
+- 7–12: Feels somewhat formulaic — going through the motions, but not fake.
+- 0–6: Clearly insincere, sarcastic, mocking, or purely transactional.
 
 ### 3. Personal Touch (0–20)
 Does it feel directed at Raqib specifically?
-- 16–20: Mentions Raqib by name AND includes something specific — a memory, \
-  inside joke, personal compliment, or reference to who he is.
-- 10–15: Addresses Raqib by name with a direct wish.
-- 4–9: Generic wish that could be for anyone ("happy birthday bro").
-- 0–3: Completely impersonal — no name, no direction, no indication of a recipient.
+- 17–20: Mentions Raqib by name AND includes something uniquely specific — \
+  a shared memory, inside joke, personal compliment, or reference to his life.
+- 13–16: Addresses Raqib by name with a direct, intentional wish. Feels \
+  like it was written FOR him, not just any person.
+- 7–12: Generic wish that could be for anyone — "happy birthday bro", \
+  "HBD my guy" — no real personalisation.
+- 0–6: Completely impersonal — no name, no direction, no recipient.
 
 ### 4. Warmth & Positivity (0–20)
 Does the message carry emotional warmth — prayers, blessings, joy, love?
-- 16–20: Rich emotional content — prayers, blessings, expressions of love, \
-  hope, or deep appreciation. Religious prayers (Christian, Islamic, any faith) \
-  score highly here.
-- 10–15: Warm and positive — standard well-wishes, "more life", "God bless".
-- 4–9: Neutral — factual or flat tone, not cold but not warm.
-- 0–3: Cold, hostile, insulting, or completely devoid of positive sentiment.
+- 17–20: Rich emotional content — heartfelt prayers, blessings, expressions \
+  of love, hope, or deep appreciation. Religious prayers in any faith or \
+  language score highly here.
+- 13–16: Warm and positive — sincere well-wishes like "more life", \
+  "God bless", "wishing you the best", "more wins".
+- 7–12: Neutral to mildly positive — present but flat.
+- 0–6: Cold, hostile, insulting, or devoid of positive sentiment.
 
-### 5. Originality & Effort (0–20)
-Is this creative, unique, or does it show real effort?
-- 16–20: Outstanding effort — a poem, freestyle, personal story, song lyrics, \
-  detailed prayer, or something clearly composed for this occasion.
-- 10–15: Shows effort — more than a one-liner, thoughtful phrasing, \
-  added details or personal flair.
-- 4–9: Minimal effort — short, standard, could be a quick copy-paste.
-- 0–3: Zero effort — one or two words, emoji-only, or obvious filler.
+### 5. Effort & Substance (0–20)
+Did the person put thought into this, beyond the bare minimum?
+- 17–20: Outstanding effort — a poem, freestyle, personal story, detailed \
+  prayer, song lyrics, or something clearly composed for the occasion.
+- 13–16: Solid effort — multiple sentences, added a prayer or blessing, \
+  included warm details, or combined birthday wishes with specific hopes. \
+  A standard-length wish with real content belongs here.
+- 7–12: Low effort — very short (under 8 words of substance), single \
+  sentence with no elaboration, bare-minimum "happy birthday".
+- 0–6: Zero effort — one or two words, emoji-only, or obvious filler.
 
 ## Cultural Context (IMPORTANT)
 
@@ -225,15 +231,31 @@ Nigerian English, pidgin, slang, and multilingual wishes are FULLY VALID:
 Score the SUBSTANCE, not the grammar, spelling, or language register. \
 Voice-to-text artifacts and typos must not reduce scores.
 
+## Calibration Examples
+
+Use these to anchor your scoring. These are approximate expected totals:
+- "HBD" → ~30 (birthday-relevant but zero effort/warmth/personalisation)
+- "Happy birthday Raqib" → ~55 (relevant, named, but minimal effort)
+- "Happy birthday Raqib! Wishing you the very best this new year and more \
+  wins my bro!" → ~82 (genuine, named, warm, decent effort)
+- "Happy birthday Raqib, may the Good Lord continue to be with you. \
+  Barakallahu feek!" → ~86 (genuine, named, warm prayer, bilingual effort)
+- "Happy birthday raqibcodes! May your babe continue to love you more \
+  this year 😂❤️" → ~85 (genuine, personal reference, warm, fun tone)
+- "Happy birthday Raqib! I remember when we first met at that tech meetup, \
+  you were already building amazing things. Wishing you endless success, \
+  love, and God's blessings on this new age!" → ~95 (personal story, \
+  deeply warm, high effort)
+
 ## Anti-Gaming Rules
 
-- A wish that is generic filler padded to seem long scores LOW on originality.
-- Repeated words/phrases to inflate length score LOW on originality and sincerity.
-- Wishes that feel copy-pasted from a template score LOW on sincerity and originality.
-- "Happy birthday, wish you the best, success, long life, prosperity, \
-  blessings" with every buzzword but no real feeling = moderate sincerity at best.
-- If the message is clearly trying to game a scoring system rather than \
-  genuinely celebrating, penalise sincerity heavily.
+- Generic filler padded to seem long → LOW effort & substance score.
+- Repeated words/phrases to inflate length → LOW effort and sincerity.
+- Copy-pasted template wishes → LOW sincerity and effort.
+- Buzzword stuffing ("success, long life, prosperity, blessings, favour") \
+  with no real feeling → moderate sincerity at best, low effort.
+- If the message is clearly gaming a scoring system rather than genuinely \
+  celebrating → penalise sincerity heavily.
 
 ## Output Format (strict JSON only, nothing else)
 
@@ -244,10 +266,12 @@ Voice-to-text artifacts and typos must not reduce scores.
 The "total" field MUST equal the exact sum of the five dimension scores.
 
 Feedback guidelines:
-- total >= 50: Be warm and appreciative — "Raqib would love this!", \
+- total >= 70: Be warm and appreciative — "Raqib would love this!", \
   "What a beautiful message!", "That's fire! 🔥"
-- total < 50: Be encouraging, not dismissive — "That's a start! Try making \
-  it more personal", "Almost! Put some heart into it for Raqib"
+- total 40–69: Be encouraging — "Good start! Add a personal touch or prayer", \
+  "Almost! Make it more heartfelt for Raqib"
+- total < 40: Be gentle but clear — "That's not quite a birthday wish yet. \
+  Try wishing Raqib happy birthday with some warmth!"
 """
 
 
