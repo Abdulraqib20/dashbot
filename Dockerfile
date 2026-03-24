@@ -37,8 +37,7 @@ COPY --chown=appuser:appuser flask_app ./flask_app
 COPY --chown=appuser:appuser src ./src
 COPY --chown=appuser:appuser whatsapp ./whatsapp
 
-# Create data directory for SQLite
-RUN mkdir -p /app/data && chown appuser:appuser /app/data
+# PostgreSQL is expected via DATABASE_URL or DB_* (see docker-compose postgres service).
 
 # Environment variables
 ENV PATH=/home/appuser/.local/bin:$PATH \

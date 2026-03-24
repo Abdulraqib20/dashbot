@@ -1,10 +1,10 @@
-version: "3.8"
-
 services:
   redis:
     image: redis:7-alpine
     container_name: birthday-bot-redis
     command: redis-server --maxmemory 2gb --maxmemory-policy allkeys-lru
+    ports:
+      - "16379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -13,20 +13,40 @@ services:
       timeout: 5s
       retries: 5
 
+  postgres:
+    image: postgres:16-alpine
+    container_name: birthday-bot-postgres
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: ${DB_NAME:-raqib_birthday}
+    ports:
+      - "15432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
   app:
     build: .
     container_name: birthday-bot-api
     ports:
-      - "8000:8025"
+      - "8000:8000"
     env_file:
       - .env
     environment:
       - REDIS_URL=redis://birthday-bot-redis:6379
-      - VTU_DB_PATH=/app/data/vtu_ledger.db
-    volumes:
-      - vtu_data:/app/data
+      - DB_HOST=postgres
+      - DB_PORT=5432
     depends_on:
       redis:
+        condition: service_healthy
+      postgres:
         condition: service_healthy
     restart: unless-stopped
 
@@ -34,16 +54,17 @@ services:
     build: .
     container_name: birthday-bot-webhook
     ports:
-      - "8001:8026"
+      - "8001:8001"
     env_file:
       - .env
     environment:
       - REDIS_URL=redis://birthday-bot-redis:6379
-      - VTU_DB_PATH=/app/data/vtu_ledger.db
-    volumes:
-      - vtu_data:/app/data
+      - DB_HOST=postgres
+      - DB_PORT=5432
     depends_on:
       redis:
+        condition: service_healthy
+      postgres:
         condition: service_healthy
     restart: unless-stopped
     command: ["uvicorn", "whatsapp.webhook:app", "--host", "0.0.0.0", "--port", "8001"]
@@ -51,4 +72,4 @@ services:
 
 volumes:
   redis_data:
-  vtu_data:
+  postgres_data:
