@@ -1,4 +1,4 @@
-name: Build and Push Finclusion AI to Harbor
+name: Build and Push Dashbot to Harbor
 
 on:
   push:
@@ -7,19 +7,16 @@ on:
       - 'flask_app/**'
       - 'src/**'
       - 'whatsapp/**'
-      - 'migrations/**'
       - 'scripts/**'
+      - 'tests/**'
       - 'requirements.txt'
-      - 'alembic.ini'
-      - 'pyproject.toml'
       - 'Dockerfile'
-      - '.dockerignore'
   workflow_dispatch:
 
 env:
-  HARBOR_REGISTRY: harbor.decjobboard.online
+  HARBOR_REGISTRY: 164.68.119.226:30002
   HARBOR_PROJECT: finclusion
-  APP_IMAGE: finclusion-app
+  APP_IMAGE: dashbot
 
 jobs:
   build:
@@ -48,7 +45,7 @@ jobs:
         with:
           switches: -avzr --delete --exclude='.env' --exclude='k8s/secret.yaml' --rsync-path="sudo rsync"
           path: ./
-          remote_path: /home/github/finclusion-ai
+          remote_path: /home/github/dashbot
           remote_host: ${{ secrets.VPS_HOST }}
           remote_user: ${{ secrets.VPS_USER }}
           remote_key: ${{ secrets.VPS_SSH_KEY }}
@@ -61,82 +58,11 @@ jobs:
           key: ${{ secrets.VPS_SSH_KEY }}
           command_timeout: 30m
           script: |
-            cd /home/github/finclusion-ai
+            cd /home/github/dashbot
 
-            # Login to Harbor
-            echo "Logging into Harbor"
-            echo "${{ secrets.HARBOR_PASSWORD }}" | docker login ${{ env.HARBOR_REGISTRY }} \
-              --username ${{ secrets.HARBOR_USERNAME }} \
-              --password-stdin
-            
-            
-            # Build Docker image with version and latest tags
-            echo "Building Docker image"
-            docker build \
-              --cache-from ${{ env.HARBOR_REGISTRY }}/${{ env.HARBOR_PROJECT }}/${{ env.APP_IMAGE }}:latest \
-              -t ${{ env.HARBOR_REGISTRY }}/${{ env.HARBOR_PROJECT }}/${{ env.APP_IMAGE }}:${{ steps.version.outputs.version }} \
-              -t ${{ env.HARBOR_REGISTRY }}/${{ env.HARBOR_PROJECT }}/${{ env.APP_IMAGE }}:latest \
-              .
-            
-            # Push both tags to Harbor
-            echo "Pushing to Harbor"
-            docker push ${{ env.HARBOR_REGISTRY }}/${{ env.HARBOR_PROJECT }}/${{ env.APP_IMAGE }}:${{ steps.version.outputs.version }}
-            docker push ${{ env.HARBOR_REGISTRY }}/${{ env.HARBOR_PROJECT }}/${{ env.APP_IMAGE }}:latest
-            
-            # Remove local images to save space
-            echo "Cleaning up local images"
-            docker rmi ${{ env.HARBOR_REGISTRY }}/${{ env.HARBOR_PROJECT }}/${{ env.APP_IMAGE }}:${{ steps.version.outputs.version }} || true
-            docker rmi ${{ env.HARBOR_REGISTRY }}/${{ env.HARBOR_PROJECT }}/${{ env.APP_IMAGE }}:latest || true
-            
-            # Prune unused images
-            docker image prune -f
-            
-            # Logout from Harbor
-            docker logout ${{ env.HARBOR_REGISTRY }}
+            # Build locally
+
+            docker compose down && docker compose up --build -d
             
             echo "Build and push complete"
 
-      - name: Update Kubernetes manifests
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          
-          # Update app deployment
-          sed -i "s|image: ${{ env.HARBOR_REGISTRY }}/${{ env.HARBOR_PROJECT }}/${{ env.APP_IMAGE }}:.*|image: ${{ env.HARBOR_REGISTRY }}/${{ env.HARBOR_PROJECT }}/${{ env.APP_IMAGE }}:${{ steps.version.outputs.version }}|g" k8s/app-deployment.yaml
-          
-          # Update webhook deployment  
-          sed -i "s|image: ${{ env.HARBOR_REGISTRY }}/${{ env.HARBOR_PROJECT }}/${{ env.APP_IMAGE }}:.*|image: ${{ env.HARBOR_REGISTRY }}/${{ env.HARBOR_PROJECT }}/${{ env.APP_IMAGE }}:${{ steps.version.outputs.version }}|g" k8s/webhook-deployment.yaml
-          
-          # Show what changed (for debugging)
-          git diff k8s/app-deployment.yaml k8s/webhook-deployment.yaml
-          
-          # Commit and push if there are changes
-          git add k8s/app-deployment.yaml k8s/webhook-deployment.yaml
-          if git diff --staged --quiet; then
-            echo "No changes to commit"
-          else
-            git commit -m "chore: update image to ${{ steps.version.outputs.version }} [skip ci]"
-            git push
-            echo "Kubernetes manifests updated successfully"
-          fi
-
-      
-
-      - name: Notify build status
-        if: always()
-        run: |
-          if [ "${{ job.status }}" == "success" ]; then
-            echo "Image built and pushed to Harbor successfully"
-            echo ""
-            echo "Image tags created:"
-            echo "  - ${{ env.HARBOR_REGISTRY }}/${{ env.HARBOR_PROJECT }}/${{ env.APP_IMAGE }}:${{ steps.version.outputs.version }}"
-            echo "  - ${{ env.HARBOR_REGISTRY }}/${{ env.HARBOR_PROJECT }}/${{ env.APP_IMAGE }}:latest"
-            echo ""
-            echo "Argo CD will automatically deploy this image"
-            echo "App: https://api.finclusion.site"
-            echo "Webhook: https://webhook.finclusion.site"
-          else
-            echo "Build failed"
-            echo "Check logs for details"
-            exit 1
-          fi
