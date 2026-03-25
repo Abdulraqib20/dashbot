@@ -94,16 +94,33 @@ _initialized = False
 
 
 # ── Personality & Response Templates ─────────────────────────────────────────
-# v3.1 — short, punchy, street-smart. No walls of text. No em dashes.
+# v3.1: short, punchy, street-smart. No walls of text. No em dashes.
 # Think: that one friend who talks fast and keeps it real.
 
 GREETING_NEW_USER = (
-    "Hey, I'm *DashBot*!\n\n"
-    "You came for free data abi? I rate the hustle. 😂\n\n"
-    "My guy, *Raqib*, dey do birthday giveaway for *March 29*.\n\n"
-    "Drop a 🔥 birthday wish for him — make it *personal*, *warm*, and *sincere*.\n"
-    "Score 85%+ and you unlock free airtime or data! 🎁"
+    "You came for free data abi? I rate the hustle. 😂🙌\n\n"
+    "I'm DashBot btw, my guy, *Raqib*, dey do birthday giveaway for *March 29*.\n\n"
+    "Drop a 🔥 birthday wish for him and make it *personal*, *warm*, and *sincere*. Let your wish score 85%+ and you unlock free airtime, data and cash!💰"
 )
+
+MONEY_REQUEST_RESPONSES = [
+    (
+        "Ehen? You don already dey smell alert? 😂 My guy, this na *DashBot*, not CBN branch.\n\n"
+        "We no dey drop transfer here. Na VTU straight — airtime or data go land for your phone jejely. "
+        "If na money you dey find, you don enter wrong WhatsApp channel my brother.\n\n"
+        "Do the needful: Wish Raqib happy birthday or ask for airtime/data like others. No dey dull."
+    ),
+    (
+        "Alert request don land 😂\n\n"
+        "My friend, this na birthday airtime giveaway, not 'abeg send me credit' group. "
+        "If na transfer you dey find, e no dey here. Go meet your sugar mummy or village people 😂"
+    ),
+    (
+        "Money ke? 😂 I love the confidence.\n\n"
+        "DashBot dey give *credit on your line*, not currency in your pocket. "
+        "Unlock with a wish, then pick airtime or data. That na the game."
+    ),
+]
 
 GREETING_QUALIFIED = (
     "Yoo you're back! 🛸\n"
@@ -119,7 +136,7 @@ HELP_TEXT = (
     "💡 *What scores high:*\n"
     "• Mention *Raqib* by name\n"
     "• Add a prayer, blessing, or heartfelt message\n"
-    "• Make it personal and warm — poems, pidgin, freestyle all count!\n\n"
+    "• Make it personal and warm: poems, pidgin, freestyle all count!\n\n"
     "Airtime or data, any network, any Nigerian number. Just type naturally!"
 )
 
@@ -750,6 +767,9 @@ async def handle_message(
     if parsed.intent == "balance_check":
         return await handle_balance_check()
 
+    if parsed.intent == "money_request":
+        return random.choice(MONEY_REQUEST_RESPONSES)
+
     if parsed.intent == "off_topic":
         if reward_tier and _is_reward_banter(text.lower()):
             return random.choice(BANTER_RECOVERY_RESPONSES).format(tier=reward_tier)
@@ -780,7 +800,7 @@ async def handle_message(
     if gift_claimed and not is_admin:
         return GIFT_ALREADY_CLAIMED
 
-    # 7. User has NOT unlocked a reward tier — must send a fire birthday wish
+    # 7. User has NOT unlocked a reward tier: must send a fire birthday wish
     if not reward_tier:
         if parsed.intent == "birthday_wish":
             return await handle_birthday_wish(user_id, sender_phone, text, message_id, name)
@@ -795,7 +815,7 @@ async def handle_message(
             "Score 85%+ and you're in! A prayer, poem, or anything heartfelt 🔥"
         )
 
-    # 8. User HAS a reward tier — handle their gift request (bait-and-roast)
+    # 8. User HAS a reward tier: handle their gift request (bait-and-roast)
     if parsed.intent == "airtime_purchase":
         return await handle_airtime_purchase(
             user_id, sender_phone, parsed, message_id, text=text,
@@ -916,7 +936,7 @@ async def handle_birthday_wish(
     else:
         return (
             f"{feedback}\n"
-            f'Tip: try "Happy birthday Raqib!" and add something personal — '
+            f'Tip: try "Happy birthday Raqib!" and add something personal: '
             f"a prayer, memory, or creative spin 🌟"
         )
 
@@ -1205,7 +1225,7 @@ async def handle_data_purchase(
         )
         if affordable_plans:
             plan_lines = "\n".join(
-                f"• {plan.data_amount_display} — ₦{plan.amount:,.0f} ({plan.validity_days}d)"
+                f"• {plan.data_amount_display}: ₦{plan.amount:,.0f} ({plan.validity_days}d)"
                 for plan in affordable_plans
             )
             return (

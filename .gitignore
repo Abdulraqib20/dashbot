@@ -108,5 +108,5 @@ linear-charmer-474120-j7-305e3c2e6fdc.json
 *.fls
 *.pdf
 *.rdb
-tests
-.kube/finclusion-config
+tests/
+tests/test_intent_classifier.py

@@ -80,7 +80,17 @@ they can request one free gift (airtime or data).
 
 6. **balance_check** — Checking the giveaway balance/wallet.
 
-7. **off_topic** — User is asking questions or making statements completely unrelated \
+7. **money_request** — User wants *cash*, *bank transfer*, *mobile money to a wallet/bank \
+   account*, or anything that is NOT telecom credit. Examples: "send me money", "give me cash", \
+   "OPay", "Kuda", "Palmpay", "bank transfer", "account number", "send dollars", \
+   "credit my bank", "spray me", "dash me cash", "withdraw", "I need physical cash".
+   - This is NOT airtime_purchase: phone *recharge*, *airtime*, *data*, *bundle*, *top up* \
+     are VTU gifts, not money_request.
+   - If the message mixes a birthday wish with a casual money joke, prefer **birthday_wish**. \
+     If they are clearly asking for real cash or bank payout, use **money_request** even if \
+     they also mention the birthday.
+
+8. **off_topic** — User is asking questions or making statements completely unrelated \
    to the birthday giveaway. Examples: "What's the weather?", "Who is the president?", \
    "Can you help me with my homework?", "Tell me a joke", "What's your name?", \
    "Are you AI?", "How old are you?", "What time is it?", "What's 2+2?", \
@@ -89,7 +99,7 @@ they can request one free gift (airtime or data).
    - This is NOT unknown — it's when you clearly understand what they're saying \
      but it has nothing to do with birthdays, airtime, or data.
 
-8. **unknown** — Cannot determine what the user wants at all (gibberish, single \
+9. **unknown** — Cannot determine what the user wants at all (gibberish, single \
    characters, completely incoherent text).
 
 ## Output Format (strict JSON only — no markdown, no explanation, no extra text)
@@ -129,8 +139,11 @@ they can request one free gift (airtime or data).
   classify as **birthday_wish** (the wish takes priority for new users)
 - If ambiguous between birthday_wish and unknown, lean toward birthday_wish \
   and give a moderate confidence score
-- If the message mentions airtime, data, credit, recharge, gig, or bundle in ANY way, \
-  it is NEVER off_topic — classify as airtime_purchase or data_purchase
+- If the message mentions airtime, data, recharge, gig, or bundle as telecom, \
+  it is NEVER off_topic — classify as airtime_purchase or data_purchase. \
+  **money_request** vs **airtime_purchase**: "credit my line/phone/SIM", "I need credit" \
+  (phone context) = airtime. "credit my account", "OPay", "send cash", "bank transfer" \
+  = money_request.
 
 **Language handling:**
 - Support English, Nigerian Pidgin, Yoruba greetings, Hausa greetings, Igbo greetings
@@ -539,6 +552,40 @@ class IntentClassifier:
             return ParsedIntent(intent="greeting", phone=None, amount=None,
                                 data_size_mb=None, network=None, confidence=0.9,
                                 raw_response="")
+
+        telecom_ctx = any(
+            k in lowered
+            for k in (
+                "airtime", "data", "recharge", "topup", "top-up", "top up",
+                "bundle", "gig ", " gig", " mb", " gb", "mtn", "glo", "airtel",
+                "9mobile", "etisalat", "load my line", "credit my line",
+                "credit my phone", "phone credit", "sim",
+            )
+        )
+        if not telecom_ctx:
+            money_phrases = (
+                "send me money", "give me money", "send me cash", "give me cash",
+                "need money", "want money", "abeg money", "need cash", "want cash",
+                "bank transfer", "account number", "account no", "sort code",
+                "opay", "kuda", "palmpay", "moniepoint", "chipper", "paga",
+                "mobile money", "transfer to my account", "send to my opay",
+                "send to my kuda", "physical cash", "withdraw", "spray me",
+                "dash me cash", "send dollars", "credit my bank", "credit my account",
+            )
+            if any(p in lowered for p in money_phrases) or re.search(
+                r"\b(send|give|transfer|credit)\s+(?:me\s+)?(?:cash|money)\b", lowered,
+            ) or re.search(
+                r"\btransfer\s+to\s+(?:my\s+)?(?:bank|opay|kuda|palmpay)\b", lowered,
+            ):
+                return ParsedIntent(
+                    intent="money_request",
+                    phone=None,
+                    amount=None,
+                    data_size_mb=None,
+                    network=None,
+                    confidence=0.75,
+                    raw_response="",
+                )
 
         # Birthday wish detection
         birthday_keywords = [
