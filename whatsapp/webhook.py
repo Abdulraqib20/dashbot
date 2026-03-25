@@ -105,20 +105,14 @@ GREETING_NEW_USER = (
 
 MONEY_REQUEST_RESPONSES = [
     (
-        "Ehen? You don already dey smell alert? 😂 My guy, this na *DashBot*, not CBN branch.\n\n"
-        "We no dey drop transfer here. Na VTU straight — airtime or data go land for your phone jejely. "
-        "If na money you dey find, you don enter wrong WhatsApp channel my brother.\n\n"
-        "Do the needful: Wish Raqib happy birthday or ask for airtime/data like others. No dey dull."
-    ),
-    (
-        "Alert request don land 😂\n\n"
-        "My friend, this na birthday airtime giveaway, not 'abeg send me credit' group. "
-        "If na transfer you dey find, e no dey here. Go meet your sugar mummy or village people 😂"
+        "This one dey ask for money sha lmaoo\n\n"
+        "Oga na only airtime and data I fit reason your papa. 😂"
+        "Go drop your aza for your village people no be for here! 😂"
     ),
     (
         "Money ke? 😂 I love the confidence.\n\n"
-        "DashBot dey give *credit on your line*, not currency in your pocket. "
-        "Unlock with a wish, then pick airtime or data. That na the game."
+        "If na money you dey find, you don enter wrong WhatsApp channel eje"
+        "Do the needful: Wish Raqib happy birthday or ask for airtime/data like others. No dey dull 😏."
     ),
 ]
 
