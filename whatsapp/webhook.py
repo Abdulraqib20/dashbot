@@ -106,13 +106,12 @@ GREETING_NEW_USER = (
 MONEY_REQUEST_RESPONSES = [
     (
         "This one dey ask for money sha lmaoo\n\n"
-        "Oga na only airtime and data I fit reason your papa. 😂"
+        "Oga na only airtime and data I fit reason your papa. 😂\n"
         "Go drop your aza for your village people no be for here! 😂"
     ),
     (
         "Money ke? 😂 I love the confidence.\n\n"
-        "If na money you dey find, you don enter wrong WhatsApp channel eje"
-        "Do the needful: Wish Raqib happy birthday or ask for airtime/data like others. No dey dull 😏."
+        "I for like press you 10 meter but I no too guide 💔. Na only airtime and data I fit reason you once you don wish Raqib happy birthday."
     ),
 ]
 
