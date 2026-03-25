@@ -80,15 +80,46 @@ they can request one free gift (airtime or data).
 
 6. **balance_check** — Checking the giveaway balance/wallet.
 
-7. **money_request** — User wants *cash*, *bank transfer*, *mobile money to a wallet/bank \
-   account*, or anything that is NOT telecom credit. Examples: "send me money", "give me cash", \
-   "OPay", "Kuda", "Palmpay", "bank transfer", "account number", "send dollars", \
-   "credit my bank", "spray me", "dash me cash", "withdraw", "I need physical cash".
+7. **money_request** — User wants *cash*, *bank transfer*, *mobile money*, or anything \
+   that is NOT telecom airtime/data credit. You MUST be extremely aggressive at catching \
+   money requests. If in doubt between money_request and off_topic/unknown, ALWAYS pick \
+   money_request. People will be creative, indirect, and slangy about asking for money.
+
+   **Direct examples:** "send me money", "give me cash", "I need money", "transfer money", \
+   "bank transfer", "account number", "send to my account", "credit my bank", \
+   "send dollars", "I need physical cash", "withdraw"
+
+   **Nigerian fintech / wallets:** OPay, Kuda, Palmpay, Moniepoint, Chipper Cash, Paga, \
+   Carbon, FairMoney, GTB, UBA, Zenith, First Bank, Access Bank. ANY bank or fintech name \
+   in a request context = money_request.
+
+   **Pidgin / slang / street talk:** "dash me", "spray me", "bless my account", \
+   "make I see alert", "I wan see alert", "drop something for my account", \
+   "oya credit me", "send something to my account", "abeg money", "e-money", \
+   "just send cash", "no be airtime, money", "na money I want", "I prefer cash", \
+   "cash out", "I need the money version", "how about money instead", \
+   "you dey give money?", "una dey share money?", "money dey?", "cash dey?", \
+   "I go prefer money", "forget airtime give me money", "you fit send money?", \
+   "I need funds", "bless me financially", "I need urgent 2k", "help me with money"
+
+   **Indirect / clever hints:** "can I get it in cash instead?", "what about bank transfer?", \
+   "is there a cash option?", "I'd rather have money", "do you do transfers?", \
+   "any way to get actual money?", "I want something I can spend anywhere", \
+   "what if I prefer naira in my account?", "forget the airtime", \
+   "can you send it to my bank?", "I no wan airtime I wan cash"
+
+   **Account numbers dropped unprompted:** If a user sends a bank account number \
+   (typically 10 digits that is NOT a phone number format), that's money_request.
+
    - This is NOT airtime_purchase: phone *recharge*, *airtime*, *data*, *bundle*, *top up* \
-     are VTU gifts, not money_request.
+     are VTU gifts, not money_request. The ONLY overlap is "credit": "credit my phone/line" \
+     = airtime_purchase, "credit my account/bank" = money_request.
    - If the message mixes a birthday wish with a casual money joke, prefer **birthday_wish**. \
      If they are clearly asking for real cash or bank payout, use **money_request** even if \
      they also mention the birthday.
+   - WHEN IN DOUBT: if the user seems to want *money* rather than *telecom credit*, \
+     classify as money_request with moderate confidence (0.6+). Do NOT let money \
+     requests slip through as off_topic or unknown.
 
 8. **off_topic** — User is asking questions or making statements completely unrelated \
    to the birthday giveaway. Examples: "What's the weather?", "Who is the president?", \
@@ -553,7 +584,16 @@ class IntentClassifier:
                                 data_size_mb=None, network=None, confidence=0.9,
                                 raw_response="")
 
-        telecom_ctx = any(
+        rejects_telecom = bool(re.search(
+            r"\b(?:forget|no\s+be|not|instead\s+of|don't\s+want|no\s+want|"
+            r"i\s+(?:go\s+)?prefer\s+(?:money|cash)|"
+            r"rather\s+(?:have\s+)?(?:money|cash))\b.*\b(?:airtime|data|recharge|credit)\b"
+            r"|\b(?:airtime|data|recharge|credit)\b.*\b(?:forget|no\s+be|not|instead)"
+            r".*\b(?:money|cash)\b",
+            lowered,
+        ))
+
+        telecom_ctx = not rejects_telecom and any(
             k in lowered
             for k in (
                 "airtime", "data", "recharge", "topup", "top-up", "top up",
@@ -566,16 +606,40 @@ class IntentClassifier:
             money_phrases = (
                 "send me money", "give me money", "send me cash", "give me cash",
                 "need money", "want money", "abeg money", "need cash", "want cash",
+                "na money", "prefer cash", "prefer money", "i go prefer money",
+                "forget airtime", "forget the airtime", "no be airtime",
                 "bank transfer", "account number", "account no", "sort code",
+                "send to my account", "credit my account", "credit my bank",
+                "bless my account", "drop something for my account",
+                "transfer to my account", "send to my bank",
                 "opay", "kuda", "palmpay", "moniepoint", "chipper", "paga",
-                "mobile money", "transfer to my account", "send to my opay",
-                "send to my kuda", "physical cash", "withdraw", "spray me",
-                "dash me cash", "send dollars", "credit my bank", "credit my account",
+                "carbon", "fairmoney",
+                "gtb", "uba", "zenith", "first bank", "access bank",
+                "mobile money", "send to my opay", "send to my kuda",
+                "physical cash", "withdraw", "cash out",
+                "spray me", "dash me", "bless me financially",
+                "send dollars", "funds", "i need funds",
+                "see alert", "i wan see alert", "make i see alert",
+                "money dey", "cash dey", "una dey share money",
+                "you dey give money", "you fit send money",
+                "cash option", "cash instead", "money instead",
+                "money version", "do you do transfers",
+                "can i get it in cash", "rather have money",
+                "naira in my account", "send it to my bank",
+                "i wan cash", "actual money", "real money",
             )
-            if any(p in lowered for p in money_phrases) or re.search(
-                r"\b(send|give|transfer|credit)\s+(?:me\s+)?(?:cash|money)\b", lowered,
-            ) or re.search(
-                r"\btransfer\s+to\s+(?:my\s+)?(?:bank|opay|kuda|palmpay)\b", lowered,
+            money_regexes = [
+                r"\b(send|give|transfer|credit|dash|bless)\s+(?:me\s+)?(?:cash|money|funds)\b",
+                r"\btransfer\s+to\s+(?:my\s+)?(?:bank|opay|kuda|palmpay|moniepoint|account)\b",
+                r"\b(?:cash|money)\s+(?:instead|version|option)\b",
+                r"\b(?:forget|no\s+be|not)\s+(?:the\s+)?airtime\b",
+                r"\bsend\s+(?:to|am)\s+(?:my\s+)?(?:bank|account)\b",
+                r"\b(?:i\s+)?(?:prefer|want|need)\s+(?:the\s+)?(?:cash|money)\b",
+                r"\b(?:alert|bank\s*alert)\b",
+                r"\b\d{10}\b(?!.*(?:airtime|data|recharge|mtn|glo|airtel|9mobile))",
+            ]
+            if any(p in lowered for p in money_phrases) or any(
+                re.search(pat, lowered) for pat in money_regexes
             ):
                 return ParsedIntent(
                     intent="money_request",
