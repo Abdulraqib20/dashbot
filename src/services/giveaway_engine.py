@@ -229,7 +229,7 @@ class GiveawayEngine:
             (
                 f"YOOO {pct}!! Raqib felt that one! 🥰\n\n"
                 f"{name_bit} earned a reward ticket!\n"
-                "Go ahead, request airtime or data 💰"
+                "Go ahead, request airtime, data or even money 💰"
             ),
             (
                 f"Score: {pct}! Beautiful! 🎉\n\n"
