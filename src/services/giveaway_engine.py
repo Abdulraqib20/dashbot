@@ -158,15 +158,10 @@ class GiveawayEngine:
                 f"like say na your birthday 💀\n\n"
                 f"DashBot assigned you *\u20a6{actual_tier:,}*. Quick quick, airtime or data? ⚡"
             ),
-            # (
-            #     f"Bros/Sis you no well o 😂 {ask_text}!!\n\n"
-            #     f"If DashBot had that kind money I no go still dey here 😭\n"
-            #     f"Your allocation na *\u20a6{actual_tier:,}*. What you want? 💸"
-            # ),
             (
                 f"{ask_text}?! 😂😂😂\n"
                 f"No be only you dey chop giveaway ejeh!\n\n"
-                f"You got *\u20a6{actual_tier:,}* from DashBot. Airtime or data? 🎁"
+                f"You got *\u20a6{actual_tier:,}* from DashBot. Airtime or data?"
             ),
             (
                 f"Chai! {ask_text} ke? You think say Raqib dey print money? 🖨️💀\n\n"
@@ -185,7 +180,7 @@ class GiveawayEngine:
                 (
                     f"Not bad! Score: {pct} 🤔\n"
                     "But DashBot needs at least *85%* to unlock rewards 🔥\n\n"
-                    "Add a personal touch — mention Raqib by name and make it heartfelt! 🌶️"
+                    "Add a personal touch — mention Raqib by name and make it heartfelt!"
                 ),
                 (
                     f"Close close! {pct} is good, but not good ENOUGH 😏\n\n"
@@ -196,7 +191,7 @@ class GiveawayEngine:
             responses = [
                 (
                     f"Attempt #{attempt_count}: {pct}. You're getting warm! 🔥\n\n"
-                    "I need FIRE not warm water. Make it personal and sincere! 🎯"
+                    "I need FIRE not warm water. Make it personal and sincere!"
                 ),
                 (
                     f"{pct} again! You're sooo close 😫\n\n"
@@ -224,7 +219,7 @@ class GiveawayEngine:
             (
                 f"🔥🔥🔥 THAT WISH WAS FIRE! Score: {pct}!\n\n"
                 f"{name_bit} just unlocked a birthday reward!\n"
-                "Request airtime or data, any amount 😏🎁"
+                "Request airtime, data or even money, any amount 😏🎁"
             ),
             (
                 f"YOOO {pct}!! Raqib felt that one! 🥰\n\n"
@@ -234,7 +229,7 @@ class GiveawayEngine:
             (
                 f"Score: {pct}! Beautiful! 🎉\n\n"
                 f"{name_bit} unlocked a reward from Raqib!\n"
-                "Tell me what you want, airtime or data? Any amount! 😏"
+                "Tell me what you want, airtime, data or even money? Any amount! 😏"
             ),
         ]
         return random.choice(responses)
