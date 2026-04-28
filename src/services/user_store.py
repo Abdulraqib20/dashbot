@@ -2,7 +2,7 @@
 User store backed by PostgreSQL.
 
 Manages the `users` table — tracks WhatsApp users through their lifecycle:
-first contact → birthday wish → qualification → gift claimed.
+first contact → tribute → qualification → gift claimed.
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ class UserStore:
             return None
 
     async def qualify(self, user_id: int) -> None:
-        """Mark a user as qualified (birthday wish accepted)."""
+        """Mark a user as qualified (tribute accepted)."""
         now = datetime.now(timezone.utc)
         try:
             async with self.db.pool.acquire() as conn:

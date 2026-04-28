@@ -219,6 +219,26 @@ class WhatsAppClient:
             logger.error(f"Error sending WhatsApp message: {e}", exc_info=True)
             return {"success": False, "error": str(e)}
 
+    async def send_typing_indicator(self, message_id: str) -> Dict[str, Any]:
+        """Mark an inbound message as read and show the typing indicator.
+
+        Meta's current Cloud API expects typing indicators to be sent as a
+        read-status update tied to the inbound `message_id`.
+        WhatsApp dismisses the indicator after ~25 seconds or when the next
+        reply is delivered, whichever comes first.
+        """
+        payload = {
+            "messaging_product": "whatsapp",
+            "status": "read",
+            "message_id": message_id,
+            "typing_indicator": {"type": "text"},
+        }
+        try:
+            return await self._send_message(payload)
+        except Exception:
+            logger.debug("Typing indicator failed for %s (non-critical)", message_id)
+            return {"success": False}
+
     async def mark_message_as_read(
         self,
         message_id: str

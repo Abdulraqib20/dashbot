@@ -24,7 +24,7 @@ from src.services.giveaway_engine import GiveawayEngine
 from src.services.intent_classifier import IntentClassifier, ParsedIntent
 from src.services.message_store import MessageStore
 from src.services.user_store import UserStore
-from src.services.wish_store import WishStore
+from src.services.wish_store import TributeStore  # was WishStore
 from src.services.vtpass_vtu_service import (
     VTUAPIException,
     VTPassVTUService,
@@ -69,8 +69,8 @@ uvicorn_access_logger.addFilter(HealthCheckFilter())
 
 app = FastAPI(
     title="DashBot",
-    version="3.0.0",
-    description="WhatsApp bot for Raqib's March 29th birthday airtime & data giveaway",
+    version="3.1.0",
+    description="WhatsApp bot for Workers' Day airtime & data giveaway celebration",
 )
 
 # ── Global Services ──────────────────────────────────────────────────────────
@@ -84,7 +84,7 @@ intent_classifier: Optional[IntentClassifier] = None
 db: Optional[Database] = None
 transaction_store: Optional[TransactionStore] = None
 user_store: Optional[UserStore] = None
-wish_store: Optional[WishStore] = None
+wish_store: Optional[TributeStore] = None
 config_store: Optional[GiveawayConfigStore] = None
 giveaway_engine: Optional[GiveawayEngine] = None
 message_store: Optional[MessageStore] = None
@@ -98,9 +98,10 @@ _initialized = False
 # Think: that one friend who talks fast and keeps it real.
 
 GREETING_NEW_USER = (
-    "You came for free data abi? I rate the hustle. 😂🙌\n\n"
-    "I'm DashBot btw, my guy, *Raqib*, dey do birthday giveaway for *March 29*.\n\n"
-    "Drop a 🔥 birthday wish for him and make it *personal*, *warm*, and *sincere*. Let your wish score 85%+ and you unlock free airtime, data and cash!💰"
+    "You came for free data abi? I feel you. 😂🙌\n\n"
+    "I'm DashBot. It's *Workers' Day* giveaway time!\n\n"
+    "Send a short, heartfelt tribute to someone hardworking you know.\n\n"
+    "Make it personal and specific. Score *85%+* and unlock airtime, data, or cash. 💰"
 )
 
 MONEY_REQUEST_RESPONSES = [
@@ -111,31 +112,32 @@ MONEY_REQUEST_RESPONSES = [
     ),
     (
         "Money ke? 😂 I love the confidence.\n\n"
-        "I for like press you 10 meter but I no too guide 💔. Na only airtime and data I fit reason you once you don wish Raqib happy birthday."
+        "I for like press you 10 meter but I no too guide 💔. Na only airtime and data I fit reason you once you don pay tribute to a hardworking person."
     ),
 ]
 
 GREETING_QUALIFIED = (
     "Yoo you're back! 🛸\n"
-    "You've unlocked a reward!\n"
+    "You've unlocked a Workers' Day reward!\n"
     "Tell me what you want, airtime or data.\n"
     "Just tell me the amount, network, and phone number 😏"
 )
 
 HELP_TEXT = (
     "*DashBot* 🎉\n\n"
-    "*Step 1:* Send Raqib a birthday wish\n"
+    "*Workers' Day Giveaway*\n\n"
+    "*Step 1:* Send a tribute to a hardworking person\n"
     "*Step 2:* Score *85%+* and unlock a reward!\n\n"
     "💡 *What scores high:*\n"
-    "• Mention *Raqib* by name\n"
-    "• Add a prayer, blessing, or heartfelt message\n"
-    "• Make it personal and warm: poems, pidgin, freestyle all count!\n\n"
+    "• Name a *specific person* — your parent, teacher, colleague, etc.\n"
+    "• Describe *what they do* and how hard they work\n"
+    "• Make it personal: a story, memory, or heartfelt message\n\n"
     "Airtime or data, any network, any Nigerian number. Just type naturally!"
 )
 
-WISH_PROMPT_FOR_UNQUALIFIED = (
-    "You wan collect without greeting celebrant? Wild 😂\n\n"
-    "Drop a *fire* birthday message for my guy, *Raqib*.\n"
+TRIBUTE_PROMPT_FOR_UNQUALIFIED = (
+    "You wan collect without honouring a hardworking person? Wild 😂\n\n"
+    "Drop a *fire* tribute to someone whose hard work you admire.\n"
     "Score 85%+ and you unlock a reward! 🔥"
 )
 
@@ -190,7 +192,7 @@ MISSING_DATA_SIZE = (
 
 NON_TEXT_MESSAGE = (
     "I only read text for now! 📝\n"
-    "Type your birthday wish or airtime/data request."
+    "Type your tribute to a hardworking person or airtime/data request."
 )
 
 # Fun error messages (randomly picked when VTU fails)
@@ -243,7 +245,7 @@ async def startup_event() -> None:
         await db.init()
         transaction_store = TransactionStore(db)
         user_store = UserStore(db)
-        wish_store = WishStore(db)
+        wish_store = TributeStore(db)  # variable name stays for compat
         config_store = GiveawayConfigStore(db)
         giveaway_engine = GiveawayEngine(db)
         message_store = MessageStore(db)
@@ -286,7 +288,7 @@ async def root() -> dict:
         "version": "3.0.0",
         "features": [
             "llm_intent_classification",
-            "birthday_wish_scoring",
+            "worker_tribute_scoring",
             "airtime",
             "data",
             "plan_cache",
@@ -382,8 +384,9 @@ async def process_incoming_message(message: dict[str, Any]) -> None:
         return
 
     if message_id:
+        # Meta ties typing indicators to the inbound message ID and marks it as read.
         with suppress(Exception):
-            await whatsapp_client.mark_message_as_read(message_id)
+            await whatsapp_client.send_typing_indicator(message_id)
 
     # Resolve conversation session for persistent tracking
     session = None
@@ -467,12 +470,12 @@ def _greet(name: Optional[str], template: str) -> str:
 
 
 OFF_TOPIC_RESPONSES = [
-    "Lol I'm just a birthday bot o! 😂\n"
-    "Send Raqib a birthday wish and grab your free airtime/data.",
-    "Haha nice try but I only do birthday vibes + free airtime/data! 🎉\n"
-    "Drop a wish for Raqib and let's go!",
+    "Lol I'm just a Workers' Day bot o! 😂\n"
+    "Send a tribute to a hardworking person and grab your free airtime/data.",
+    "Haha nice try but I only do Workers' Day vibes + free airtime/data! 🎉\n"
+    "Drop a tribute to someone's hard work and let's go!",
     "That's above my pay grade fam 😂\n"
-    "I just give out free airtime/data for Raqib's birthday. Wish him happy birthday to start!",
+    "I just give out free airtime/data for Workers' Day. Send a tribute to a hardworking Nigerian to start!",
 ]
 
 BANTER_RECOVERY_RESPONSES = [
@@ -489,19 +492,11 @@ BANTER_RECOVERY_RESPONSES = [
     "Airtime or data? Which one you want boss make I run am."
 ]
 
-# Sarcastic responses when someone insults or disrespects Raqib
-RAQIB_DEFENSE_RESPONSES = [
-    "Omo watch your mouth o! 😤 Raqib is out here giving FREE airtime on his birthday "
-    "and you're here catching feelings? Show some respect abeg! 🎉",
-    "Hol' up ✋ You're really disrespecting the guy who's literally giving away free "
-    "airtime/data?? On HIS birthday?? The audacity 💀😂",
-    "Ahn ahn! Na the person wey dey dash free credit you dey abuse? 😭 "
-    "You no real oo. Apologize and send him a birthday wish joor!🎂",
-    "Bros calm down na 😂 Raqib is literally spending his own money to give you "
-    "FREE stuff and this is how you thank him? Drop a wish and be nice! 🎁",
-    "You're insulting the birthday boy?? The one giving you FREE airtime?? 😤😂 "
-    "Try again with a birthday wish and maybe he'll forgive you!",
-]
+# Generic response for disrespectful messages
+GENERIC_DEFENSE_RESPONSE = (
+    "No wahala! 😂 Make you calm down and drop a tribute to some hardworking person.\n"
+    "Na free airtime we dey give, no be fight! 🎁"
+)
 
 
 # ── Conversation Context (Redis-backed, last 3 exchanges) ──────────────────
@@ -702,7 +697,7 @@ async def handle_message(
             # 1. Reset user flags (qualified, gift claimed)
             await user_store.reset_user(user_id)
 
-            # 2. Delete birthday wishes
+            # 2. Delete tributes
             deleted_wishes = 0
             if wish_store:
                 deleted_wishes = await wish_store.delete_wishes(user_id)
@@ -723,8 +718,8 @@ async def handle_message(
                 f"• Qualification: reset\n"
                 f"• Gift status: reset\n"
                 f"• Reward tier: reset\n"
-                f"• Birthday wishes: {deleted_wishes} deleted\n\n"
-                f"You're now a fresh user. Send a birthday wish to start over! 🎂"
+                f"• Tributes: {deleted_wishes} deleted\n\n"
+                f"You're now a fresh user. Send a tribute to start over! 🎉"
             )
         except Exception as exc:
             logger.error("Failed to reset user %s: %s", user_id, exc, exc_info=True)
@@ -767,22 +762,6 @@ async def handle_message(
         if reward_tier and _is_reward_banter(text.lower()):
             return random.choice(BANTER_RECOVERY_RESPONSES).format(tier=reward_tier)
 
-        # Check if user is insulting/disrespecting Raqib
-        text_lower = text.lower()
-        insult_words = [
-            "craze", "crazy", "mad", "stupid", "fool", "idiot", "mumu",
-            "oloshi", "werey", "ode", "dumb", "useless", "rubbish",
-            "nonsense", "scam", "fraud", "fake", "thief", "wicked",
-            "hate", "suck", "trash", "worst", "terrible", "annoying",
-        ]
-        mentions_raqib = "raqib" in text_lower or "raqeeb" in text_lower or "birthday boy" in text_lower
-        has_insult = any(w in text_lower for w in insult_words)
-
-        if has_insult and mentions_raqib:
-            return random.choice(RAQIB_DEFENSE_RESPONSES)
-        if has_insult:
-            return random.choice(RAQIB_DEFENSE_RESPONSES)
-
         return random.choice(OFF_TOPIC_RESPONSES)
 
     # 5. Giveaway paused?
@@ -793,19 +772,19 @@ async def handle_message(
     if gift_claimed and not is_admin:
         return GIFT_ALREADY_CLAIMED
 
-    # 7. User has NOT unlocked a reward tier: must send a fire birthday wish
+    # 7. User has NOT unlocked a reward tier: must send a fire tribute
     if not reward_tier:
-        if parsed.intent == "birthday_wish":
-            return await handle_birthday_wish(user_id, sender_phone, text, message_id, name)
+        if parsed.intent == "worker_tribute":
+            return await handle_worker_tribute(user_id, sender_phone, text, message_id, name)
 
         if parsed.intent in ("airtime_purchase", "data_purchase"):
-            return WISH_PROMPT_FOR_UNQUALIFIED
+            return TRIBUTE_PROMPT_FOR_UNQUALIFIED
 
         first = name.split()[0] if name else None
         prefix = f"{first}, send" if first and random.random() < 0.5 else "Send"
         return (
-            f"{prefix} Raqib a *birthday wish* first to unlock your reward! 🎂\n"
-            "Score 85%+ and you're in! A prayer, poem, or anything heartfelt 🔥"
+            f"{prefix} a *tribute* to a hardworking person first to unlock your reward! 🎉\n"
+            "Score 85%+ and you're in! Name someone specific and keep it real 🔥"
         )
 
     # 8. User HAS a reward tier: handle their gift request (bait-and-roast)
@@ -821,25 +800,25 @@ async def handle_message(
             purchase_context=purchase_context,
         )
 
-    if parsed.intent == "birthday_wish":
+    if parsed.intent == "worker_tribute":
         return (
-            "Raqib says thanks! 🥰 You already unlocked your reward!\n"
+            "DashBot loves it! 🥰 You already unlocked your reward!\n"
             'Claim it now! E.g. "Send 200 MTN airtime to 08012345678" 😏'
         )
 
     return CONFUSED_RESPONSE
 
 
-# ── Birthday Wish Handler ────────────────────────────────────────────────────
+# ── Worker Tribute Handler ───────────────────────────────────────────────────
 
-async def handle_birthday_wish(
+async def handle_worker_tribute(
     user_id: int,
     sender_phone: str,
     wish_text: str,
     message_id: Optional[str] = None,
     display_name: Optional[str] = None,
 ) -> str:
-    """Score a birthday wish. Only 85%+ unlocks a reward tier."""
+    """Score a Workers' Day tribute. Only 85%+ unlocks a reward tier."""
     if not intent_classifier or not wish_store or not user_store or not config_store:
         return "Something went wrong. Try again in a moment."
     if not giveaway_engine:
@@ -848,11 +827,11 @@ async def handle_birthday_wish(
     config = await config_store.get_config()
     unlock_threshold = float(config.get("reward_unlock_threshold", 0.85))
 
-    wish_result = await intent_classifier.score_wish(wish_text)
+    wish_result = await intent_classifier.score_tribute(wish_text)
     score = wish_result.score
     passed = score >= unlock_threshold
 
-    await wish_store.record_wish(
+    await wish_store.record_tribute(
         user_id=user_id,
         wa_phone=sender_phone,
         message_text=wish_text,
@@ -863,7 +842,7 @@ async def handle_birthday_wish(
     )
 
     logger.info(
-        "Wish scored: %.2f (gate=%.2f, unlocked=%s) for user %s | feedback=%s",
+        "Tribute scored: %.2f (gate=%.2f, unlocked=%s) for user %s | feedback=%s",
         score, unlock_threshold, passed, sender_phone,
         wish_result.feedback[:80] if wish_result.feedback else "",
     )
@@ -906,7 +885,7 @@ async def handle_birthday_wish(
 
         unlock_reason = "direct_score" if passed else "consistent_near_miss"
         logger.info(
-            "User %s unlocked tier ₦%d (reason=%s, score=%.2f, recent_scores=%s)",
+            "User %s unlocked Workers' Day tier ₦%d (reason=%s, score=%.2f, recent_scores=%s)",
             sender_phone, tier, unlock_reason, score, recent_scores[:3],
         )
         return GiveawayEngine.get_reward_unlock_response(score, display_name)
@@ -919,17 +898,17 @@ async def handle_birthday_wish(
     if attempt_count <= 1:
         return (
             f"{feedback}\n"
-            f"Send Raqib a proper birthday wish! A prayer, shoutout, anything real 😊"
+            f"Send a proper tribute to a hardworking person! Name someone specific 😊"
         )
     elif attempt_count <= 3:
         return (
             f"{feedback}\n"
-            f"Attempt #{attempt_count}. You're close! Just wish Raqib happy birthday for real 💪"
+            f"Attempt #{attempt_count}. You're close! Just send a real tribute to a hardworking person 💪"
         )
     else:
         return (
             f"{feedback}\n"
-            f'Tip: try "Happy birthday Raqib!" and add something personal: '
+            f'Tip: think of one specific person — describe their hard work and what it means to you: '
             f"a prayer, memory, or creative spin 🌟"
         )
 
@@ -1077,7 +1056,7 @@ async def handle_airtime_purchase(
 
         return (
             f"\u20a6{amount:,.0f} {network.upper()} airtime sent to {delivery_phone}! 🎉\n\n"
-            f"Enjoy! It's Raqib's birthday treat 🎂 Tell your friends to come get theirs too!"
+            f"Enjoy! It's a Workers' Day treat from DashBot 🎉 Tell your friends to come get theirs too!"
         )
 
     except DuplicateInProgressError:
@@ -1333,7 +1312,7 @@ async def handle_data_purchase(
 
         return (
             f"{selected.label} {network.upper()} data sent to {delivery_phone}! 🎉\n\n"
-            f"Enjoy! It's Raqib's birthday treat 🎂 Tell your friends to come get theirs too!"
+            f"Enjoy! It's a Workers' Day treat from DashBot 🎉 Tell your friends to come get theirs too!"
         )
 
     except DuplicateInProgressError:

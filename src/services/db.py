@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE INDEX IF NOT EXISTS idx_users_wa_phone ON users(wa_phone);
 CREATE INDEX IF NOT EXISTS idx_users_qualified ON users(is_qualified);
 
--- ── Birthday Wishes ──────────────────────────────────────────────────────────
+-- ── Worker Tributes (was birthday_wishes, repurposed) ──────────────────────
 CREATE TABLE IF NOT EXISTS birthday_wishes (
     id              SERIAL PRIMARY KEY,
     user_id         INTEGER NOT NULL REFERENCES users(id),
@@ -129,7 +129,7 @@ CREATE INDEX IF NOT EXISTS idx_messages_wa_phone ON messages(wa_phone);
 CREATE INDEX IF NOT EXISTS idx_messages_created_at ON messages(created_at);
 CREATE INDEX IF NOT EXISTS idx_messages_direction ON messages(direction);
 
--- ── Tier Inventory (reward tiers for the birthday game) ─────────────────────
+-- ── Tier Inventory (reward tiers for the Workers' Day game) ─────────────────────
 CREATE TABLE IF NOT EXISTS tier_inventory (
     tier_amount      INTEGER PRIMARY KEY,
     total_count      INTEGER NOT NULL,

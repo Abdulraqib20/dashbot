@@ -1,8 +1,8 @@
 """
-Birthday wish store backed by PostgreSQL.
+Workers' Day tribute store backed by PostgreSQL.
 
-Manages the `birthday_wishes` table — records every wish attempt with its
-LLM-assigned score, pass/fail status, and feedback text.
+Manages the `birthday_wishes` table (repurposed for tributes) — records every
+tribute attempt with its LLM-assigned score, pass/fail status, and feedback text.
 """
 
 from __future__ import annotations
@@ -15,11 +15,11 @@ from src.services.db import Database
 logger = logging.getLogger(__name__)
 
 
-class WishStore:
+class TributeStore:
     def __init__(self, database: Database) -> None:
         self.db = database
 
-    async def record_wish(
+    async def record_tribute(
         self,
         *,
         user_id: int,
@@ -30,7 +30,7 @@ class WishStore:
         llm_feedback: Optional[str] = None,
         message_id: Optional[str] = None,
     ) -> Optional[int]:
-        """Insert a birthday wish attempt. Returns the row ID."""
+        """Insert a Workers' Day tribute attempt. Returns the row ID."""
         try:
             async with self.db.pool.acquire() as conn:
                 row = await conn.fetchrow(
@@ -51,7 +51,7 @@ class WishStore:
                 )
                 return row["id"] if row else None
         except Exception as exc:
-            logger.error("Failed to record wish for user %s: %s", user_id, exc, exc_info=True)
+            logger.error("Failed to record tribute for user %s: %s", user_id, exc, exc_info=True)
             return None
 
     async def get_attempts(
@@ -59,7 +59,7 @@ class WishStore:
         user_id: int,
         limit: int = 20,
     ) -> list[dict[str, Any]]:
-        """Get a user's wish attempts, most recent first."""
+        """Get a user's tribute attempts, most recent first."""
         bounded_limit = max(1, min(limit, 100))
         try:
             async with self.db.pool.acquire() as conn:
@@ -75,11 +75,11 @@ class WishStore:
                 )
                 return [dict(r) for r in rows]
         except Exception as exc:
-            logger.error("Failed to get wishes for user %s: %s", user_id, exc, exc_info=True)
+            logger.error("Failed to get tributes for user %s: %s", user_id, exc, exc_info=True)
             return []
 
     async def count_attempts(self, user_id: int) -> int:
-        """Count how many wish attempts a user has made."""
+        """Count how many tribute attempts a user has made."""
         try:
             async with self.db.pool.acquire() as conn:
                 row = await conn.fetchrow(
@@ -88,11 +88,11 @@ class WishStore:
                 )
                 return row["count"] if row else 0
         except Exception as exc:
-            logger.error("Failed to count wishes for user %s: %s", user_id, exc, exc_info=True)
+            logger.error("Failed to count tributes for user %s: %s", user_id, exc, exc_info=True)
             return 0
 
-    async def delete_wishes(self, user_id: int) -> int:
-        """Delete all birthday wish attempts for a user (for testing).
+    async def delete_tributes(self, user_id: int) -> int:
+        """Delete all tribute attempts for a user (for testing).
 
         Returns the number of deleted rows.
         """
@@ -103,14 +103,14 @@ class WishStore:
                     user_id,
                 )
                 count = int(result.split()[-1])
-                logger.info("Deleted %d wishes for user %s", count, user_id)
+                logger.info("Deleted %d tributes for user %s", count, user_id)
                 return count
         except Exception as exc:
-            logger.error("Failed to delete wishes for user %s: %s", user_id, exc, exc_info=True)
+            logger.error("Failed to delete tributes for user %s: %s", user_id, exc, exc_info=True)
             return 0
 
     async def get_stats(self) -> dict[str, Any]:
-        """Aggregate wish statistics."""
+        """Aggregate tribute statistics."""
         try:
             async with self.db.pool.acquire() as conn:
                 row = await conn.fetchrow(
@@ -125,5 +125,5 @@ class WishStore:
                 )
                 return dict(row) if row else {}
         except Exception as exc:
-            logger.error("Failed to get wish stats: %s", exc, exc_info=True)
+            logger.error("Failed to get tribute stats: %s", exc, exc_info=True)
             return {}

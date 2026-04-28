@@ -1,9 +1,9 @@
 """
-LLM-powered intent classifier for DashBot — Raqib's birthday giveaway bot.
+LLM-powered intent classifier for DashBot — Workers' Day tribute giveaway bot.
 
 Uses Groq (Llama 3.3 70B) to semantically understand user messages, classify
-intents, and score birthday wishes.  Handles Nigerian English, pidgin, slang,
-voice-to-text artifacts, and every creative way humans ask for free stuff.
+intents, and score tributes to hardworking people.  Handles Nigerian English,
+pidgin, slang, voice-to-text artifacts, and every creative way humans ask for free stuff.
 """
 
 from __future__ import annotations
@@ -24,29 +24,39 @@ GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 # ── Intent Classification Prompt ─────────────────────────────────────────────
 
 SYSTEM_PROMPT = """\
-You are the brain of *DashBot* — a WhatsApp bot celebrating Raqib's birthday \
-(March 29th) by giving away free airtime and data in Nigeria.
+You are the brain of *DashBot* — a WhatsApp bot celebrating Workers' Day \
+ by giving away free airtime and data to honour hardworking Nigerians.
 
 Your ONLY job: read the user's message and output a **single JSON object**.
 
 ## How DashBot Works
 
 Before users can receive free airtime or data, they MUST first send a genuine \
-birthday wish/prayer/celebration message for Raqib.  Once their wish is accepted, \
-they can request one free gift (airtime or data).
+tribute to a hardworking person they know or admire — a parent, teacher, street \
+vendor, security guard, colleague, market woman, mama put, mechanic, driver, \
+cleaner, nurse, or anyone whose daily grind they respect. Once their tribute \
+is accepted, they can request one free gift (airtime or data).
 
 ## Intents (pick exactly one)
 
-1. **birthday_wish** — The user is sending a birthday wish, prayer, celebration, \
-   shoutout, toast, or any form of well-wishing directed at Raqib or "the birthday boy".
-   - Includes: "Happy birthday Raqib", "HBD bro", "Many happy returns", \
-     "God bless you on your birthday", "wishing you long life", "more life king", \
-     "happy born day", prayers in any language, birthday poems, songs, etc.
-   - Also includes Nigerian/informal variants: "happy bornday", "long life and prosperity", \
-     "Barka da haihuwa", "eku ojo ibi", "ndewo ụbọchị ọmụmụ", \
-     "HBD fam", "happy birthday my guy", "more wins bro", etc.
-   - Set confidence high (0.85+) if the message clearly relates to birthday celebrations.
-   - Set confidence lower (0.4-0.6) if the message is vague or barely qualifies.
+1. **worker_tribute** — The user is sending a tribute to a hardworking person. \
+   This is a heartfelt message honouring someone's labour, dedication, or \
+   sacrifice. It names or describes a specific person (or group) and expresses \
+   appreciation for their hard work.
+   - Includes: "thank you to my mother for waking up at 5am to sell at the \
+     market", "shout out to all Nigerian workers", "I appreciate my dad who \
+     works two jobs", "respect to every street vendor out there", \
+     "happy Workers' Day to every hustler", "my security guard never sleeps \
+     on duty, I see you", "God bless the hands of every teacher", \
+     "to the cleaners who keep our offices clean, thank you".
+   - Nigerian pidgin: "my mama wey dey hustle tireless", "baba na real worker", \
+     "oga wey dey work from morning till night", "respect to every naija worker", \
+     "I dey hail all the workers for this country", "shout out to my colleagues \
+     wey dey grind everyday", "every market woman wey dey carry load for head".
+   - Set confidence high (0.85+) if the tribute clearly names a specific \
+     person AND describes their work or sacrifice.
+   - Set confidence lower (0.4-0.6) if the message is vague (e.g. "I appreciate \
+     workers" with no specific person or detail).
 
 2. **airtime_purchase** — User wants airtime/credit. They may or may not provide \
    a phone number, amount, or network — that's fine, classify as airtime_purchase \
@@ -114,21 +124,21 @@ they can request one free gift (airtime or data).
    - This is NOT airtime_purchase: phone *recharge*, *airtime*, *data*, *bundle*, *top up* \
      are VTU gifts, not money_request. The ONLY overlap is "credit": "credit my phone/line" \
      = airtime_purchase, "credit my account/bank" = money_request.
-   - If the message mixes a birthday wish with a casual money joke, prefer **birthday_wish**. \
+   - If the message mixes a worker tribute with a casual money joke, prefer **worker_tribute**. \
      If they are clearly asking for real cash or bank payout, use **money_request** even if \
-     they also mention the birthday.
+     they also mention workers.
    - WHEN IN DOUBT: if the user seems to want *money* rather than *telecom credit*, \
      classify as money_request with moderate confidence (0.6+). Do NOT let money \
      requests slip through as off_topic or unknown.
 
 8. **off_topic** — User is asking questions or making statements completely unrelated \
-   to the birthday giveaway. Examples: "What's the weather?", "Who is the president?", \
+   to the Workers' Day giveaway. Examples: "What's the weather?", "Who is the president?", \
    "Can you help me with my homework?", "Tell me a joke", "What's your name?", \
    "Are you AI?", "How old are you?", "What time is it?", "What's 2+2?", \
    "Can you write code?", "I love you", "What football club do you support?", \
    random rants, stories, questions about life, politics, religion (not prayers), etc.
    - This is NOT unknown — it's when you clearly understand what they're saying \
-     but it has nothing to do with birthdays, airtime, or data.
+     but it has nothing to do with tributes, airtime, or data.
 
 9. **unknown** — Cannot determine what the user wants at all (gibberish, single \
    characters, completely incoherent text).
@@ -166,9 +176,9 @@ they can request one free gift (airtime or data).
   (NEVER off_topic, even without phone/amount/network)
 - "send me airtime", "I need credit", "airtime please" = airtime_purchase \
   (NEVER off_topic, even without phone/amount/network)
-- If user says birthday-related words AND requests airtime/data in the same message, \
-  classify as **birthday_wish** (the wish takes priority for new users)
-- If ambiguous between birthday_wish and unknown, lean toward birthday_wish \
+- If user says tribute-related words AND requests airtime/data in the same message, \
+  classify as **worker_tribute** (the tribute takes priority for new users)
+- If ambiguous between worker_tribute and unknown, lean toward worker_tribute \
   and give a moderate confidence score
 - If the message mentions airtime, data, recharge, gig, or bundle as telecom, \
   it is NEVER off_topic — classify as airtime_purchase or data_purchase. \
@@ -177,11 +187,11 @@ they can request one free gift (airtime or data).
   = money_request.
 
 **Language handling:**
-- Support English, Nigerian Pidgin, Yoruba greetings, Hausa greetings, Igbo greetings
+- Support English, Nigerian Pidgin, Yoruba, Hausa, Igbo
 - Voice-to-text: handle missing punctuation, all lowercase, run-on sentences
-- Abbreviations: "HBD" = happy birthday, "pls" = please, "plz" = please, \
-  "bday" = birthday, "ur" = your, "u" = you
-- Slang: "more life", "long life", "God bless", "many returns", "more wins" = birthday_wish
+- Abbreviations: "pls" = please, "plz" = please, "ur" = your, "u" = you
+- Slang: "more life", "long life", "God bless", "more wins" — in a tribute \
+  context these can be part of worker_tribute (blessing someone's hustle)
 
 **Conversation context (CRITICAL):**
 - You may receive previous messages in the conversation as context.
@@ -201,134 +211,144 @@ they can request one free gift (airtime or data).
 ALWAYS output valid JSON.  Never output anything except the JSON object.
 """
 
-# ── Wish Scoring Prompt ──────────────────────────────────────────────────────
+# ── Tribute Scoring Prompt ───────────────────────────────────────────────────
 
-WISH_SCORING_PROMPT = """\
-You are a birthday-wish evaluator for Raqib (birthday: March 29th).
+TRIBUTE_SCORING_PROMPT = """\
+You are a Workers' Day tribute evaluator. You score tributes honouring \
+hardworking people — parents, teachers, street vendors, security guards, \
+market women, cleaners, drivers, colleagues, and everyday workers.
 
-Score the wish across FIVE dimensions (0–20 each). Use the FULL range of \
+Score the tribute across FIVE dimensions (0–20 each). Use the FULL range of \
 each scale — do not cluster scores in the middle.
 
-CRITICAL SCORING GUIDELINE: A standard genuine birthday wish — one that \
-mentions the birthday person by name, includes warm wishes or a prayer, \
-and shows real intent — should total 85–90. Reserve totals below 75 for \
-wishes that are very short, impersonal, or clearly low-effort. Reserve \
-totals above 93 for exceptionally creative or deeply personal wishes.
+CRITICAL SCORING GUIDELINE: A standard genuine tribute — one that names a \
+specific person, describes their work or sacrifice, and shows real appreciation \
+— should total 85–90. Reserve totals below 75 for tributes that are very short, \
+impersonal, or clearly low-effort. Reserve totals above 93 for exceptionally \
+personal or deeply moving tributes.
 
 ## Dimensions
 
-### 1. Birthday Relevance (0–20)
-Is this clearly a birthday wish or celebration message?
-- 18–20: Unmistakably a birthday wish — explicitly mentions birthday, \
-  new age, celebration, or uses a culturally recognised birthday greeting.
-- 12–17: Implies birthday context — well-wishes that make sense as birthday \
-  messages but don't explicitly say "birthday".
-- 5–11: Tangentially related — general good wishes with no birthday framing.
-- 0–4: Not a birthday wish at all — off-topic, spam, gibberish, or just \
-  requesting airtime/data with zero birthday content.
+### 1. Tribute Specificity (0–20)
+Does this tribute name or describe a specific real person with concrete details?
+- 18–20: Names a specific person AND describes their specific contribution, \
+  work, or sacrifice in concrete terms (e.g. "my mother who sells tomatoes at \
+  Mile 12 market every day since 1998", "Mallam Kabiru the security guard at \
+  my estate who never sleeps on duty").
+- 12–17: Clearly a tribute to a specific person or defined group of workers \
+  with some detail, but not deeply specific.
+- 5–11: Generic appreciation for "workers" or "hardworking people" with no \
+  specific person or concrete detail.
+- 0–4: Not a tribute at all — off-topic, spam, gibberish, or just requesting \
+  airtime/data with zero tribute content.
 
 ### 2. Sincerity (0–20)
-Does the message feel genuine?
+Does the message feel genuinely felt, not copy-pasted or AI-generated?
 - 17–20: Deeply heartfelt — emotional depth, you can feel the person means \
-  every word. Natural, unforced tone.
+  every word. Natural, unforced, specific tone. Clearly written by a human.
 - 14–17: Genuine and warm — the person clearly means well and is writing \
-  with good intent. Standard birthday wishes with positive, natural tone \
-  belong here. Score 16-17 if the tone is unforced, 14-15 if a bit generic.
-- 8–13: Feels formulaic — going through the motions, but not outright fake.
+  with good intent. Standard tributes with positive, natural tone belong \
+  here. Score 16-17 if the tone is unforced, 14-15 if a bit generic.
+- 8–13: Feels formulaic or templated — going through the motions, buzzwords \
+  without real feeling. Could be AI-generated.
 - 0–7: Clearly insincere, sarcastic, mocking, or purely transactional.
 
-### 3. Personal Touch (0–20)
-Does it feel directed at Raqib specifically?
-- 17–20: Mentions Raqib by name AND includes something uniquely specific — \
-  a shared memory, inside joke, personal compliment, or reference to his life.
-- 14–17: Addresses Raqib (by name, "raqibcodes", or clear birthday context) \
-  with a direct, intentional wish. Score 16-17 if they add a personal \
-  element (e.g. "your babe", "your hustle", "your new age"). Score 14-15 \
-  for a named, directed wish without extras.
-- 8–13: Generic wish that could be for anyone — "happy birthday bro", \
-  "HBD my guy" — no real personalisation beyond generic address.
-- 0–7: Completely impersonal — no name, no direction, no recipient.
+### 3. Relational Depth (0–20)
+Does the tribute show real knowledge of or connection to the person?
+- 17–20: Shows deep relationship or intimate knowledge — specific habits, \
+  sacrifices, memories, or qualities that only someone close would know \
+  ("my father who works double shifts and still helps me with homework", \
+  "Aisha at the canteen who remembers everyone's order and always has a smile").
+- 14–17: Shows clear personal connection — knows the person or their work \
+  situation well, addresses them with warmth and familiarity.
+- 8–13: Could be about anyone in that role — generic appreciation for a \
+  type of worker without personal connection.
+- 0–7: No personal connection at all — completely abstract or impersonal.
 
-### 4. Warmth & Positivity (0–20)
-Does the message carry emotional warmth — prayers, blessings, joy, love?
-- 17–20: Rich emotional content — heartfelt prayers, blessings, expressions \
-  of love, hope, or deep appreciation. Religious prayers in any faith or \
-  language score highly here.
-- 14–17: Warm and positive — sincere well-wishes like "more life", \
-  "God bless", "wishing you the best", "more wins". Any prayer or \
-  blessing counts for at least 15.
-- 8–13: Neutral to mildly positive — present but flat.
-- 0–7: Cold, hostile, insulting, or devoid of positive sentiment.
+### 4. Appreciation & Gratitude (0–20)
+Does the message carry genuine gratitude for someone's labour and sacrifice?
+- 17–20: Deeply thankful, emotionally rich appreciation. The gratitude feels \
+  profound — prayers, blessings, expressions of debt or deep respect. \
+  Religious blessings for someone's hustle count highly here.
+- 14–17: Warm gratitude — "thank you", "I see your effort", "God bless your \
+  hustle", "I appreciate you". Sincere acknowledgment of hard work. Any \
+  genuine thank-you or blessing for someone's work counts for at least 15.
+- 8–13: Neutral to mild appreciation — present but flat or perfunctory.
+- 0–7: Cold, dismissive, or insulting to workers. No gratitude expressed.
 
 ### 5. Effort & Substance (0–20)
 Did the person put thought into this, beyond the bare minimum?
-- 17–20: Outstanding effort — a poem, freestyle, personal story, detailed \
-  prayer, song lyrics, or something clearly composed for the occasion.
-- 14–17: Genuine effort — the wish goes BEYOND a single short line. If the \
-  person wrote two or more clauses with actual birthday/well-wish content \
-  (e.g. "happy birthday Raqib, wishing you success and more wins!"), that \
-  is genuine effort. A prayer, blessing, or specific wish counts. Score \
-  at least 15 if there are multiple meaningful clauses.
+- 17–20: Outstanding effort — a personal story, detailed tribute, creative \
+  expression, poem, or message clearly composed with care for the occasion.
+- 14–17: Genuine effort — the tribute goes BEYOND a single short line. If \
+  the person wrote two or more clauses with actual tribute/appreciation \
+  content, that is genuine effort. Score at least 15 if there are multiple \
+  meaningful clauses about the person's work and character.
 - 8–13: Low effort — a single short sentence with no elaboration. \
-  Bare-minimum "happy birthday" with nothing meaningful added.
+  Bare-minimum "thank you to all workers" with nothing meaningful added.
 - 0–7: Zero effort — one or two words, emoji-only, or obvious filler.
 
 ## Cultural Context (IMPORTANT)
 
-Nigerian English, pidgin, slang, and multilingual wishes are FULLY VALID:
-- Pidgin: "Oga happy birthday o!", "baba more grace my guy", "e go be!", \
-  "God go bless your hustle"
-- Yoruba: "e ku ojo ibi", "ojo ibi ayo ni fun e"
-- Hausa: "barka da haihuwa", "Allah ya kara maka alheri"
-- Igbo: "nnọọ n'ụbọchị ọmụmụ gị"
-- Arabic prayers: "barakallahu feek"
-- Informal: "HBD", "happy bornday", "more wins king"
+Nigerian English, pidgin, slang, and multilingual tributes are FULLY VALID:
+- Pidgin: "Oga thank you for your hustle", "baba wey dey work tireless", \
+  "God go bless your grind", "mama wey dey carry market everyday"
+- Yoruba: "mo dupe lowo yin fun ise takuntakun yin", "e seun fun gbogbo ise yin"
+- Hausa: "nagode da aikinku", "Allah ya saka da alheri"
+- Igbo: "daalu maka oru gi", "Chukwu gozie gi"
+- Arabic prayers: "jazakallahu khairan", "barakallahu feek"
 Score the SUBSTANCE, not the grammar, spelling, or language register. \
 Voice-to-text artifacts and typos must not reduce scores.
 
 ## Calibration Examples (IMPORTANT — match these closely)
 
 Your scores MUST align with these reference points:
-- "HBD" → ~35 (birthday-relevant but zero effort/warmth/personalisation)
-- "Happy birthday Raqib" → ~60 (relevant, named, but minimal effort)
-- "Happy birthday Raqib! Wishing you the very best this new year and more \
-  wins my bro!" → ~86 (genuine, named, warm, solid effort)
-- "Happy birthday Raqib, may the Good Lord continue to be with you. \
-  Barakallahu feek!" → ~89 (genuine, named, warm prayer, bilingual effort)
-- "Happy birthday raqibcodes! May your babe continue to love you more \
-  this year 😂❤️" → ~88 (genuine, personal reference, warm, fun tone)
-- "Happy birthday Raqib! I remember when we first met at that tech meetup, \
-  you were already building amazing things. Wishing you endless success, \
-  love, and God's blessings on this new age!" → ~96 (personal story, \
-  deeply warm, high effort)
-If a wish is structurally similar to one above, your total should be within \
+- "I appreciate workers" → ~35 (on-topic but no specific person, zero effort)
+- "Thank you to all hardworking Nigerians" → ~55 (relevant but impersonal, minimal effort)
+- "I want to appreciate my mother who wakes up every day by 5am to sell at \
+  the market so I can go to school. Mama, your sacrifice is not in vain. \
+  God bless your hands." → ~89 (specific person, concrete detail, deep gratitude)
+- "Shout out to Mallam Kabiru, the security guard at my estate who never \
+  sleeps on duty. Rain or shine, he's there. The man is dedicated to his \
+  work. More grace to your elbow!" → ~92 (specific person, personal observation, \
+  high effort)
+- "Honestly, I just want to say a big thank you to every street vendor, every \
+  market woman, every Uber driver, every cleaner, every teacher who shows up \
+  every day to build this nation. You are the real MVPs. Happy Workers' Day!" \
+  → ~86 (broad group but deeply felt, warm, genuine)
+- "To my big sister who worked two jobs to put me through university. I will \
+  never forget the nights you came back tired but still helped me with my \
+  assignments. You are my hero." → ~96 (personal story, deep relational depth, \
+  very high effort)
+If a tribute is structurally similar to one above, your total should be within \
 ±3 points of the reference.
 
 ## Anti-Gaming Rules
 
 - Generic filler padded to seem long → LOW effort & substance score.
 - Repeated words/phrases to inflate length → LOW effort and sincerity.
-- Copy-pasted template wishes → LOW sincerity and effort.
-- Buzzword stuffing ("success, long life, prosperity, blessings, favour") \
-  with no real feeling → moderate sincerity at best, low effort.
+- Copy-pasted or AI-generated-sounding tributes → LOW sincerity and effort. \
+  Watch for overly polished, generic corporate language.
+- Buzzword stuffing ("hardwork, dedication, sacrifice, hustle, grind") \
+  with no real feeling or specific detail → moderate sincerity at best, low effort.
 - If the message is clearly gaming a scoring system rather than genuinely \
-  celebrating → penalise sincerity heavily.
+  honouring someone → penalise sincerity heavily.
 
 ## Output Format (strict JSON only, nothing else)
 
-{"birthday_relevance": <0-20>, "sincerity": <0-20>, "personal_touch": <0-20>, \
-"warmth": <0-20>, "originality": <0-20>, "total": <0-100>, \
+{"tribute_specificity": <0-20>, "sincerity": <0-20>, "relational_depth": <0-20>, \
+"gratitude": <0-20>, "effort": <0-20>, "total": <0-100>, \
 "feedback": "<1-2 sentence warm response>"}
 
 The "total" field MUST equal the exact sum of the five dimension scores.
 
 Feedback guidelines:
-- total >= 70: Be warm and appreciative — "Raqib would love this!", \
-  "What a beautiful message!", "That's fire! 🔥"
-- total 40–69: Be encouraging — "Good start! Add a personal touch or prayer", \
-  "Almost! Make it more heartfelt for Raqib"
-- total < 40: Be gentle but clear — "That's not quite a birthday wish yet. \
-  Try wishing Raqib happy birthday with some warmth!"
+- total >= 70: Be warm and appreciative — "What a beautiful tribute!", \
+  "That person would feel so appreciated!", "That's fire! 🔥"
+- total 40–69: Be encouraging — "Good start! Name a specific person and \
+  describe their hard work", "Almost! Make it more personal and heartfelt"
+- total < 40: Be gentle but clear — "That's not quite a tribute yet. \
+  Try honouring a specific hardworking person you know with some warmth!"
 """
 
 
@@ -344,7 +364,7 @@ class ParsedIntent:
 
 
 @dataclass
-class WishScore:
+class TributeScore:
     score: float
     feedback: str
     raw_response: str
@@ -405,10 +425,10 @@ class IntentClassifier:
             logger.warning("LLM intent classification failed, using fallback: %s", exc)
             return self._fallback_classify(user_message)
 
-    # ── Wish Scoring ─────────────────────────────────────────────────────────
+    # ── Tribute Scoring ──────────────────────────────────────────────────────
 
-    async def score_wish(self, wish_text: str) -> WishScore:
-        """Score a birthday wish using a 5-dimension rubric and return feedback.
+    async def score_tribute(self, tribute_text: str) -> TributeScore:
+        """Score a Workers' Day tribute using a 5-dimension rubric and return feedback.
 
         Falls back to a heuristic scorer if the LLM is unavailable.
         """
@@ -417,29 +437,29 @@ class IntentClassifier:
             completion = await client.chat.completions.create(
                 model=GROQ_MODEL,
                 messages=[
-                    {"role": "system", "content": WISH_SCORING_PROMPT},
-                    {"role": "user", "content": wish_text},
+                    {"role": "system", "content": TRIBUTE_SCORING_PROMPT},
+                    {"role": "user", "content": tribute_text},
                 ],
                 temperature=0.0,
                 max_tokens=300,
                 response_format={"type": "json_object"},
             )
             raw = completion.choices[0].message.content or "{}"
-            parsed = self._parse_wish_score(raw)
-            scaled = self._apply_quality_scaling(wish_text, parsed.score)
-            capped = self._apply_score_guardrails(wish_text, scaled)
+            parsed = self._parse_tribute_score(raw)
+            scaled = self._apply_quality_scaling(tribute_text, parsed.score)
+            capped = self._apply_score_guardrails(tribute_text, scaled)
             if capped != scaled:
                 logger.info(
-                    "Score guardrail applied: %.2f -> %.2f for wish: %s",
-                    scaled, capped, wish_text[:60],
+                    "Score guardrail applied: %.2f -> %.2f for tribute: %s",
+                    scaled, capped, tribute_text[:60],
                 )
             final_score = capped
             if final_score != parsed.score:
                 logger.info(
-                    "Score adjusted: LLM=%.2f -> scaled=%.2f -> final=%.2f for wish: %s",
-                    parsed.score, scaled, final_score, wish_text[:60],
+                    "Score adjusted: LLM=%.2f -> scaled=%.2f -> final=%.2f for tribute: %s",
+                    parsed.score, scaled, final_score, tribute_text[:60],
                 )
-                return WishScore(
+                return TributeScore(
                     score=final_score,
                     feedback=parsed.feedback,
                     raw_response=parsed.raw_response,
@@ -447,8 +467,8 @@ class IntentClassifier:
             return parsed
 
         except Exception as exc:
-            logger.warning("LLM wish scoring failed, using fallback: %s", exc)
-            return self._fallback_score_wish(wish_text)
+            logger.warning("LLM tribute scoring failed, using fallback: %s", exc)
+            return self._fallback_score_tribute(tribute_text)
 
     # ── Response Parsing ─────────────────────────────────────────────────────
 
@@ -497,7 +517,7 @@ class IntentClassifier:
             raw_response=raw,
         )
 
-    def _parse_wish_score(self, raw: str) -> WishScore:
+    def _parse_tribute_score(self, raw: str) -> TributeScore:
         try:
             data = json.loads(raw)
         except json.JSONDecodeError:
@@ -506,19 +526,19 @@ class IntentClassifier:
                 try:
                     data = json.loads(json_match.group())
                 except json.JSONDecodeError:
-                    return WishScore(score=0.0, feedback="", raw_response=raw)
+                    return TributeScore(score=0.0, feedback="", raw_response=raw)
             else:
-                return WishScore(score=0.0, feedback="", raw_response=raw)
+                return TributeScore(score=0.0, feedback="", raw_response=raw)
 
         feedback = str(data.get("feedback", ""))
 
-        if "total" in data and "birthday_relevance" in data:
+        if "total" in data and "tribute_specificity" in data:
             dims = {
-                "birthday_relevance": max(0, min(20, int(data.get("birthday_relevance", 0)))),
+                "tribute_specificity": max(0, min(20, int(data.get("tribute_specificity", 0)))),
                 "sincerity": max(0, min(20, int(data.get("sincerity", 0)))),
-                "personal_touch": max(0, min(20, int(data.get("personal_touch", 0)))),
-                "warmth": max(0, min(20, int(data.get("warmth", 0)))),
-                "originality": max(0, min(20, int(data.get("originality", 0)))),
+                "relational_depth": max(0, min(20, int(data.get("relational_depth", 0)))),
+                "gratitude": max(0, min(20, int(data.get("gratitude", 0)))),
+                "effort": max(0, min(20, int(data.get("effort", 0)))),
             }
             total = sum(dims.values())
             score = round(total / 100, 2)
@@ -527,14 +547,14 @@ class IntentClassifier:
             dim_summary = " | ".join(f"{k}={v}" for k, v in dims.items())
             logger.info("Rubric dimensions: %s → total=%d (%.2f)", dim_summary, total, score)
 
-            return WishScore(score=score, feedback=feedback, raw_response=raw)
+            return TributeScore(score=score, feedback=feedback, raw_response=raw)
 
         if "score" in data:
             raw_score = float(data.get("score", 0.0))
             score = round(max(0.0, min(1.0, raw_score)), 2)
-            return WishScore(score=score, feedback=feedback, raw_response=raw)
+            return TributeScore(score=score, feedback=feedback, raw_response=raw)
 
-        return WishScore(score=0.0, feedback=feedback, raw_response=raw)
+        return TributeScore(score=0.0, feedback=feedback, raw_response=raw)
 
     # ── Phone / Network Normalization ────────────────────────────────────────
 
@@ -651,19 +671,30 @@ class IntentClassifier:
                     raw_response="",
                 )
 
-        # Birthday wish detection
-        birthday_keywords = [
-            r"\bhappy\s*(?:birth|born|b)\s*day\b", r"\bhbd\b", r"\bbday\b",
-            r"\bmany\s+(?:happy\s+)?returns\b", r"\blong\s+life\b",
-            r"\bmore\s+life\b", r"\bmore\s+wins\b", r"\bmore\s+blessings?\b",
-            r"\bgod\s+bless\b.*(?:birth|age|year)", r"\bnew\s+age\b",
-            r"\beku\s+ojo\s+ibi\b", r"\bbarka\s+da\s+haihuwa\b",
-            r"\bhappy\s+born\s*day\b", r"\bbirthday\s+wish\b",
-            r"\bbirthday\s+prayer\b", r"\bcelebrat\w*\b.*\bbirth",
+        # Worker tribute detection
+        tribute_keywords = [
+            r"\b(?:thank|thanks)\s+(?:you\s+)?(?:to|for)\b.*\b(?:hardwork|work|hustle|dedicat)",
+            r"\bappreciate\b.*\b(?:worker|hardwork|hustle|effort|sacrifice)\b",
+            r"\bshout\s*(?:out|ing)?\s*to\b",
+            r"\bworkers?\s*(?:day|appreciation|of\s+nigeria)\b",
+            r"\bhardworking\b",
+            r"\btireless\b",
+            r"\b(?:street\s+vendor|market\s+woman|security\s+guard|teacher|driver|cleaner|canteen)\b",
+            r"\bmay\s*1(?:st)?\b",
+            r"\blabour\b",
+            r"\b(?:mama|papa|mummy|daddy|bros|sister|uncle|aunty)\b.*\b(?:wey|wey\s+dey|that)\b.*\b(?:work|hustle|grind|suffer|sell)\b",
+            r"\bhustle\b",
+            r"\bgrind\b.*\b(?:never\s+stop|daily|every\s+day)\b",
+            r"\bdedicate\b",
+            r"\bnaija\s+worker\b",
+            r"\bworking\s+class\b",
+            r"\bdaily\s+bread\b",
+            r"\b(?:rise|respect)\s+to\s+(?:all|every)\b.*\b(?:worker|hustler|nigerian)\b",
+            r"\b(?:god|Allah)\s+(?:bless|reward)\s+(?:your|the)\s+(?:hustle|work|effort)\b",
         ]
-        for pattern in birthday_keywords:
+        for pattern in tribute_keywords:
             if re.search(pattern, lowered):
-                return ParsedIntent(intent="birthday_wish", phone=None, amount=None,
+                return ParsedIntent(intent="worker_tribute", phone=None, amount=None,
                                     data_size_mb=None, network=None, confidence=0.7,
                                     raw_response="")
 
@@ -716,19 +747,28 @@ class IntentClassifier:
                             data_size_mb=None, network=None, confidence=0.3,
                             raw_response="")
 
-    def _fallback_score_wish(self, text: str) -> WishScore:
-        """Heuristic wish scorer when LLM is unavailable — 2-decimal normalized."""
+    def _fallback_score_tribute(self, text: str) -> TributeScore:
+        """Heuristic tribute scorer when LLM is unavailable — 2-decimal normalized."""
         lowered = text.lower().strip()
         words = re.findall(r"\b\w+\b", lowered)
         word_count = len(words)
 
         strong = [
-            r"\bhappy\s*(?:birth|born|b)\s*day\b", r"\bmany\s+(?:happy\s+)?returns\b",
-            r"\blong\s+life\b", r"\bgod\s+bless\b", r"\bmore\s+life\b",
-            r"\bprayer\b", r"\bbless\b", r"\bwish\w*\s+you\b",
+            r"\bthank\s+(?:you|u)\s+(?:to|for)\b", r"\bappreciate\b",
+            r"\b(?:god|Allah)\s+(?:bless|reward)\s+(?:your|the)\s+(?:hustle|work|effort)\b",
+            r"\bhardwork\w*\b", r"\btireless\b", r"\bnever\s+stop\b",
+            r"\bmore\s+grace\b", r"\bmore\s+strength\b",
+            r"\bworkers?\s*day\b",
         ]
-        medium = [r"\bhbd\b", r"\bbday\b", r"\bmore\s+wins\b", r"\bcongrat"]
-        weak = [r"\bbirthday\b", r"\bcelebrat\w*\b", r"\bnew\s+age\b"]
+        medium = [
+            r"\bhustle\b", r"\bgrind\b", r"\bdedicate\b",
+            r"\brespect\b", r"\bsalute\b", r"\bshout\s*out\b",
+            r"\bgod\s+bless\b",
+        ]
+        weak = [
+            r"\bworker\b", r"\bwork\b", r"\beffort\b", r"\blabour\b",
+            r"\bsacrifice\b",
+        ]
 
         score = 0.20
         if any(re.search(p, lowered) for p in strong):
@@ -747,63 +787,59 @@ class IntentClassifier:
         score = self._apply_score_guardrails(text, score)
 
         if score >= 0.50:
-            feedback = "That's a lovely wish! Raqib appreciates it."
+            feedback = "That's a beautiful tribute! They would feel so appreciated."
         else:
-            feedback = "That's nice, but try sending Raqib a proper birthday wish!"
+            feedback = "That's nice, but try a more specific tribute to a hardworking person you know!"
 
-        return WishScore(score=score, feedback=feedback, raw_response="")
+        return TributeScore(score=score, feedback=feedback, raw_response="")
 
     @staticmethod
-    def _apply_quality_scaling(wish_text: str, llm_score: float) -> float:
+    def _apply_quality_scaling(tribute_text: str, llm_score: float) -> float:
         """Map the LLM's natural score scale to the unlock gate scale.
 
-        The rubric LLM consistently scores genuine wishes at 0.74-0.82, but the
+        The rubric LLM consistently scores genuine tributes at 0.74-0.82, but the
         unlock gate is 0.85. Rather than fighting the model's calibration, we
-        apply a linear transform to wishes that pass basic quality checks
-        (birthday signal + named address + ≥6 words). This preserves the LLM's
+        apply a linear transform to tributes that pass basic quality checks
+        (tribute signal + personal address + >=6 words). This preserves the LLM's
         quality ordering while aligning the distribution with the unlock gate.
 
-        Mapping: adjusted = 0.26 + 0.80 × llm_score
-          LLM 0.60 → 0.74 (won't unlock)
-          LLM 0.74 → 0.85 (unlocks)
-          LLM 0.80 → 0.90 (higher tier)
-          LLM 0.90 → 0.98 (top tier)
+        Mapping: adjusted = 0.26 + 0.80 * llm_score
+          LLM 0.60 -> 0.74 (won't unlock)
+          LLM 0.74 -> 0.85 (unlocks)
+          LLM 0.80 -> 0.90 (higher tier)
+          LLM 0.90 -> 0.98 (top tier)
         """
-        lowered = wish_text.lower()
+        lowered = tribute_text.lower()
         words = re.findall(r"\b\w+\b", lowered)
 
-        has_birthday = bool(
-            re.search(r"\bhappy\s*(?:birth|born|b)\s*day\b", lowered)
-            or re.search(r"\bhbd\b", lowered)
-            or re.search(r"\bbirthday\b", lowered)
-            or re.search(r"\bbornday\b", lowered)
-            or re.search(r"\bnew\s+age\b", lowered)
-            or re.search(r"\bojo\s+ibi\b", lowered)
-            or re.search(r"\bbarka\s+da\s+haihuwa\b", lowered)
+        has_tribute = bool(
+            re.search(r"\bthank\w*\b", lowered)
+            or re.search(r"\bappreciate\b", lowered)
+            or re.search(r"\bhustle\b", lowered)
+            or re.search(r"\bhardwork\w*\b", lowered)
+            or re.search(r"\btireless\b", lowered)
+            or re.search(r"\bworker\b", lowered)
+            or re.search(r"\bgrind\b", lowered)
         )
         has_address = bool(
-            re.search(r"\braqib\b", lowered)
-            or re.search(r"\braqibcodes\b", lowered)
-            or re.search(r"\bbro\b", lowered)
-            or re.search(r"\bking\b", lowered)
-            or re.search(r"\boga\b", lowered)
-            or re.search(r"\bbaba\b", lowered)
-            or re.search(r"\bmy\s+guy\b", lowered)
+            re.search(r"\b(?:my|our)\s+(?:mama|mummy|mum|papa|daddy|dad|father|mother|parent|brother|sister|aunty|uncle|friend|colleague|boss|oga|baba)\b", lowered)
+            or re.search(r"\b(?:mama|papa|baba|boss|oga|madam)\s+\w+\b", lowered)
+            or re.search(r"\b\w+\s+(?:wey|who|that|wey\s+dey)\s+(?:work|sell|hustle|drive|guard|clean|teach)\b", lowered)
         )
 
-        if has_birthday and has_address and len(words) >= 6 and llm_score >= 0.60:
+        if has_tribute and has_address and len(words) >= 6 and llm_score >= 0.60:
             return round(min(1.0, 0.26 + 0.80 * llm_score), 2)
 
         return llm_score
 
     @staticmethod
-    def _apply_score_guardrails(wish_text: str, score: float) -> float:
-        """Deterministic caps for clearly deficient wishes. Never boosts scores."""
-        lowered = wish_text.lower()
+    def _apply_score_guardrails(tribute_text: str, score: float) -> float:
+        """Deterministic caps for clearly deficient tributes. Never boosts scores."""
+        lowered = tribute_text.lower()
         words = re.findall(r"\b\w+\b", lowered)
         word_count = len(words)
 
-        text_chars = re.sub(r"\s", "", wish_text)
+        text_chars = re.sub(r"\s", "", tribute_text)
         emoji_pattern = re.compile(
             r"[\U0001F600-\U0001F64F\U0001F300-\U0001F5FF"
             r"\U0001F680-\U0001F6FF\U0001F1E0-\U0001F1FF"
@@ -818,16 +854,16 @@ class IntentClassifier:
         if emoji_chars / total_chars > 0.70 and word_count < 3:
             return min(score, 0.40)
 
-        birthday_signal = bool(
-            re.search(r"\bhappy\s*(?:birth|born|b)\s*day\b", lowered)
-            or re.search(r"\bhbd\b", lowered)
-            or re.search(r"\bbirthday\b", lowered)
-            or re.search(r"\bbornday\b", lowered)
-            or re.search(r"\bnew\s+age\b", lowered)
-            or re.search(r"\bojo\s+ibi\b", lowered)
-            or re.search(r"\bbarka\s+da\s+haihuwa\b", lowered)
+        tribute_signal = bool(
+            re.search(r"\bthank\w*\b", lowered)
+            or re.search(r"\bappreciate\b", lowered)
+            or re.search(r"\bworkers?\s*day\b", lowered)
+            or re.search(r"\bhustle\b", lowered)
+            or re.search(r"\bhardwork\w*\b", lowered)
+            or re.search(r"\btireless\b", lowered)
+            or re.search(r"\bgrind\b", lowered)
         )
-        if not birthday_signal:
+        if not tribute_signal:
             score = min(score, 0.50)
 
         if word_count < 5:

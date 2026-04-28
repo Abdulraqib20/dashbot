@@ -26,7 +26,7 @@ logging.getLogger().addHandler(_app_file_handler)
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Birthday Giveaway API", version="1.0.0")
+app = FastAPI(title="Workers' Day Giveaway API", version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -104,7 +104,7 @@ async def shutdown_event() -> None:
 @app.get("/")
 async def root() -> dict:
     return {
-        "service": "Birthday Giveaway API",
+        "service": "Workers' Day Giveaway API",
         "status": "running",
         "timestamp": datetime.utcnow().isoformat(),
         "components": {

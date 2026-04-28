@@ -1,5 +1,5 @@
 """
-Giveaway engine for the tiered birthday reward game.
+Giveaway engine for the tiered Workers' Day reward game.
 
 Manages tier inventory, weighted random tier assignment, overclaim roast
 messages, and near-miss encouragement. Core mechanic: users think they
@@ -149,13 +149,13 @@ class GiveawayEngine:
                 "Airtime or data? Pick one and tell me the number!"
             ),
             (
-                f"Omo see this one 😂😂 You wan carry the whole birthday!\n\n"
+                f"Omo see this one 😂😂 You wan carry the whole Workers’ Day!\n\n"
                 f"DashBot assigned you *\u20a6{actual_tier:,}*. Still a W though! 🎉\n\n"
                 "Airtime or data? Just say the word!"
             ),
             (
                 f"Hahaha! The audacity 🙏 You dey request {ask_text} "
-                f"like say na your birthday 💀\n\n"
+                f"like say na you organise Workers' Day 💀\n\n"
                 f"DashBot assigned you *\u20a6{actual_tier:,}*. Quick quick, airtime or data? ⚡"
             ),
             (
@@ -164,7 +164,7 @@ class GiveawayEngine:
                 f"You got *\u20a6{actual_tier:,}* from DashBot. Airtime or data?"
             ),
             (
-                f"Chai! {ask_text} ke? You think say Raqib dey print money? 🖨️💀\n\n"
+                f"Chai! {ask_text} ke? You think say DashBot dey print money for Workers' Day? 🖨️💀\n\n"
                 f"Your reward na *\u20a6{actual_tier:,}* from DashBot. Manage am! 😂\n\n"
                 "Tell me: airtime or data, and which number?"
             ),
@@ -180,30 +180,31 @@ class GiveawayEngine:
                 (
                     f"Not bad! Score: {pct} 🤔\n"
                     "But DashBot needs at least *85%* to unlock rewards 🔥\n\n"
-                    "Add a personal touch — mention Raqib by name and make it heartfelt!"
+                    "Name a real person and describe their hard work!"
                 ),
                 (
                     f"Close close! {pct} is good, but not good ENOUGH 😏\n\n"
-                    "Make it more original! A poem, prayer, freestyle... show some effort! 💪"
+                    "Make it more original! Tell a story about someone whose hard work you truly appreciate! 💪"
                 ),
             ]
         elif attempt_count <= 3:
             responses = [
                 (
                     f"Attempt #{attempt_count}: {pct}. You're getting warm! 🔥\n\n"
-                    "I need FIRE not warm water. Make it personal and sincere!"
+                    "I need FIRE not warm water. Make it personal and heartfelt about a real person!"
                 ),
                 (
                     f"{pct} again! You're sooo close 😫\n\n"
-                    "Tip: say something Raqib would screenshot — warm, personal, original! 📸"
+                    "Tip: describe someone’s daily struggle and sacrifice — that’s what Workers’ Day is about! 📸"
                 ),
             ]
         else:
             responses = [
                 (
                     f"{pct}. You're persistent, I respect it 🙏\n\n"
-                    "Try a heartfelt prayer or a creative freestyle for Raqib — "
-                    "sincerity and originality score highest! 🌟"
+                    "Think of one person — maybe a parent, teacher, or security guard — "
+                    "and write a genuine message about their hard work and what it means to you. "
+                    "That's the spirit! 🌟"
                 ),
             ]
         return random.choice(responses)
@@ -217,18 +218,18 @@ class GiveawayEngine:
 
         responses = [
             (
-                f"🔥🔥🔥 THAT WISH WAS FIRE! Score: {pct}!\n\n"
-                f"{name_bit} just unlocked a birthday reward!\n"
+                f"🔥🔥🔥 THAT TRIBUTE WAS FIRE! Score: {pct}!\n\n"
+                f"{name_bit} just unlocked a Workers’ Day reward!\n"
                 "Request airtime, data or even money, any amount 😏🎁"
             ),
             (
-                f"YOOO {pct}!! Raqib felt that one! 🥰\n\n"
-                f"{name_bit} earned a reward ticket!\n"
+                f"YOOO {pct}!! That hardworking person felt that one! 🥰\n\n"
+                f"{name_bit} earned a Workers’ Day reward ticket!\n"
                 "Go ahead, request airtime, data or even money 💰"
             ),
             (
                 f"Score: {pct}! Beautiful! 🎉\n\n"
-                f"{name_bit} unlocked a reward from Raqib!\n"
+                f"{name_bit} unlocked a Workers’ Day reward!\n"
                 "Tell me what you want, airtime, data or even money? Any amount! 😏"
             ),
         ]
@@ -238,7 +239,7 @@ class GiveawayEngine:
     def get_all_tiers_gone_response() -> str:
         """Response when all reward tiers are depleted."""
         return (
-            "Omo! All rewards have been claimed! 😭\n\n"
-            "Raqib's giveaway was a MOVIE 🎬\n"
-            "Thanks for celebrating with us! 🎂"
+            "Omo! All Workers' Day rewards have been claimed! 😭\n\n"
+            "This Workers' Day giveaway was a MOVIE 🎬\n"
+            "Thanks for celebrating with us! ✊"
         )
