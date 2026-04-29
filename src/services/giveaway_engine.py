@@ -173,48 +173,88 @@ class GiveawayEngine:
 
     @staticmethod
     def get_near_miss_response(score: float, attempt_count: int) -> str:
-        """Encourage users who scored 0.50-0.84 to try harder."""
+        """Encourage users who scored 0.50-0.84 to try harder.
+
+        Copy is bracketed by score band so mid-band attempts get actionable
+        feedback instead of stale "so close" prompts. Attempt count only
+        adjusts the persistence-acknowledgement tone for repeat tries.
+        """
         pct = f"{score:.0%}"
-        if attempt_count <= 1:
+        persistence_prefix = ""
+        if attempt_count >= 4:
+            persistence_prefix = "I see you’re not giving up, respect 🙏\n\n"
+
+        if score >= 0.78:
             responses = [
                 (
-                    f"Not bad! Score: {pct} 🤔\n"
-                    "But DashBot needs at least *85%* to unlock rewards 🔥\n\n"
-                    "Name a real person and describe their hard work!"
+                    f"{persistence_prefix}{pct}! You’re right at the door 😫\n\n"
+                    "One more pass: add a specific detail about their daily grind "
+                    "(what time they start, what they sacrifice, a memory you have)."
                 ),
                 (
-                    f"Close close! {pct} is good, but not good ENOUGH 😏\n\n"
-                    "Make it more original! Tell a story about someone whose hard work you truly appreciate! 💪"
+                    f"{persistence_prefix}So close! {pct} 🔥\n\n"
+                    "Drop one concrete moment that shows their hard work, "
+                    "and you’re in."
                 ),
             ]
-        elif attempt_count <= 3:
+        elif score >= 0.65:
             responses = [
                 (
-                    f"Attempt #{attempt_count}: {pct}. You're getting warm! 🔥\n\n"
-                    "I need FIRE not warm water. Make it personal and heartfelt about a real person!"
+                    f"{persistence_prefix}{pct}. Solid, but DashBot wants *85%+* 🔥\n\n"
+                    "Add a specific detail: their name, their job, one thing they "
+                    "do that you genuinely respect."
                 ),
                 (
-                    f"{pct} again! You're sooo close 😫\n\n"
-                    "Tip: describe someone’s daily struggle and sacrifice — that’s what Workers’ Day is about! 📸"
+                    f"{persistence_prefix}Score: {pct}. Decent, but make it personal 😌\n\n"
+                    "Tell me a small story: what they sacrifice, how their hustle shows up. "
+                    "That’s what unlocks the reward."
                 ),
             ]
         else:
             responses = [
                 (
-                    f"{pct}. You're persistent, I respect it 🙏\n\n"
-                    "Think of one person — maybe a parent, teacher, or security guard — "
-                    "and write a genuine message about their hard work and what it means to you. "
-                    "That's the spirit! 🌟"
+                    f"{persistence_prefix}Score: {pct}. Your tributes need more meat\n\n"
+                    "Pick ONE real hardworking person you know. Name them, say what "
+                    "they do, and why you respect their grind. Two sentences is enough."
+                ),
+                (
+                    f"{persistence_prefix}{pct}. You’re still warming up 🔥\n\n"
+                    "Forget being fancy. Just answer: who works hard around you, "
+                    "what do they do, and what does it mean to you?"
                 ),
             ]
         return random.choice(responses)
 
     @staticmethod
-    def get_reward_unlock_response(score: float, display_name: Optional[str] = None) -> str:
-        """Celebrate when user hits 85%+ and unlocks a reward."""
+    def get_reward_unlock_response(
+        score: float,
+        display_name: Optional[str] = None,
+        unlock_reason: str = "direct_score",
+    ) -> str:
+        """Celebrate a reward unlock with copy that matches the unlock reason."""
         pct = f"{score:.0%}"
         first = display_name.split()[0] if display_name else None
         name_bit = f"{first}, you" if first else "You"
+
+        if unlock_reason == "consistent_near_miss":
+            responses = [
+                (
+                    f"{pct}. DashBot has seen the effort, so I’m letting this one pass 🙏\n\n"
+                    f"{name_bit} just unlocked a Workers’ Day reward!\n"
+                    "Request airtime, data or even money, any amount 😏🎁"
+                ),
+                (
+                    f"{pct}. You kept improving, and that counts 🔥\n\n"
+                    f"{name_bit} earned a Workers’ Day reward ticket!\n"
+                    "Go ahead, request airtime, data or even money 💰"
+                ),
+                (
+                    f"Score: {pct}. Not the full 85%, but the effort is real 🎉\n\n"
+                    f"{name_bit} unlocked a Workers’ Day reward!\n"
+                    "Tell me what you want, airtime, data or even money? Any amount! 😏"
+                ),
+            ]
+            return random.choice(responses)
 
         responses = [
             (

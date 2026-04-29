@@ -5,6 +5,7 @@ pydantic
 redis
 httpx
 aiohttp
+Pillow
 groq
 asyncpg
 pytest

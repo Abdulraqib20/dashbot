@@ -221,11 +221,13 @@ market women, cleaners, drivers, colleagues, and everyday workers.
 Score the tribute across FIVE dimensions (0–20 each). Use the FULL range of \
 each scale — do not cluster scores in the middle.
 
-CRITICAL SCORING GUIDELINE: A standard genuine tribute — one that names a \
-specific person, describes their work or sacrifice, and shows real appreciation \
-— should total 85–90. Reserve totals below 75 for tributes that are very short, \
-impersonal, or clearly low-effort. Reserve totals above 93 for exceptionally \
-personal or deeply moving tributes.
+CRITICAL SCORING GUIDELINE: A standard genuine tribute that names or clearly \
+identifies a real person, calls out their hard work, and shows warm appreciation \
+should total 85-90. Do not require a job title if the message is clearly about \
+a close hardworking person such as "my dad", "my mum", "my daddy", "my mummy", \
+"my brother", or "my teacher". Reserve totals below 75 for tributes that are \
+very short, impersonal, purely prayer-only, or clearly low-effort. Reserve \
+totals above 93 for exceptionally personal or deeply moving tributes.
 
 ## Dimensions
 
@@ -236,7 +238,9 @@ Does this tribute name or describe a specific real person with concrete details?
   Mile 12 market every day since 1998", "Mallam Kabiru the security guard at \
   my estate who never sleeps on duty").
 - 12–17: Clearly a tribute to a specific person or defined group of workers \
-  with some detail, but not deeply specific.
+  with some detail, but not deeply specific. Close-family labels such as \
+  "my dad", "my daddy", "my mum", or "my mummy" count as a specific person \
+  when paired with hardworking language.
 - 5–11: Generic appreciation for "workers" or "hardworking people" with no \
   specific person or concrete detail.
 - 0–4: Not a tribute at all — off-topic, spam, gibberish, or just requesting \
@@ -260,7 +264,9 @@ Does the tribute show real knowledge of or connection to the person?
   ("my father who works double shifts and still helps me with homework", \
   "Aisha at the canteen who remembers everyone's order and always has a smile").
 - 14–17: Shows clear personal connection — knows the person or their work \
-  situation well, addresses them with warmth and familiarity.
+  situation well, addresses them with warmth and familiarity. Direct love, \
+  blessing, or close-family address to a hardworking parent belongs here even \
+  without a formal job title.
 - 8–13: Could be about anyone in that role — generic appreciation for a \
   type of worker without personal connection.
 - 0–7: No personal connection at all — completely abstract or impersonal.
@@ -316,6 +322,12 @@ Your scores MUST align with these reference points:
   market woman, every Uber driver, every cleaner, every teacher who shows up \
   every day to build this nation. You are the real MVPs. Happy Workers' Day!" \
   → ~86 (broad group but deeply felt, warm, genuine)
+- "Happy Workers' Day to my super hardworking Daddy. I love you so much. May \
+  God continue to elevate you and make you enjoy the fruits of your labour." \
+  → ~86 (specific close-family tribute, warm, grateful, enough to unlock even \
+  without a job title)
+- "Happy Workers' Day to my super hardworking dad. Love ya" → ~76 (specific \
+  person and warm, but still short and light on substance)
 - "To my big sister who worked two jobs to put me through university. I will \
   never forget the nights you came back tired but still helped me with my \
   assignments. You are my hero." → ~96 (personal story, deep relational depth, \
@@ -323,16 +335,20 @@ Your scores MUST align with these reference points:
 If a tribute is structurally similar to one above, your total should be within \
 ±3 points of the reference.
 
-## Anti-Gaming Rules
+## Anti-Gaming Rules (you are the only line of defence — no post-processing exists)
 
-- Generic filler padded to seem long → LOW effort & substance score.
-- Repeated words/phrases to inflate length → LOW effort and sincerity.
-- Copy-pasted or AI-generated-sounding tributes → LOW sincerity and effort. \
+- Generic filler padded to seem long: LOW effort and substance.
+- Repeated words/phrases to inflate length: LOW effort and sincerity.
+- Copy-pasted or AI-generated-sounding tributes: LOW sincerity and effort. \
   Watch for overly polished, generic corporate language.
 - Buzzword stuffing ("hardwork, dedication, sacrifice, hustle, grind") \
-  with no real feeling or specific detail → moderate sincerity at best, low effort.
+  with no real feeling or specific detail: moderate sincerity at best, low effort.
+- One-or-two-word inputs, emoji-only inputs, single phrases like "thank you" \
+  or "happy workers day": cap the total at 35.
+- Prayers, blessings, or birthday-style messages with no work content \
+  ("may God bless you and grant you long life"): cap the total at 40.
 - If the message is clearly gaming a scoring system rather than genuinely \
-  honouring someone → penalise sincerity heavily.
+  honouring someone: penalise sincerity heavily.
 
 ## Output Format (strict JSON only, nothing else)
 
@@ -342,13 +358,19 @@ If a tribute is structurally similar to one above, your total should be within \
 
 The "total" field MUST equal the exact sum of the five dimension scores.
 
-Feedback guidelines:
-- total >= 70: Be warm and appreciative — "What a beautiful tribute!", \
-  "That person would feel so appreciated!", "That's fire! 🔥"
-- total 40–69: Be encouraging — "Good start! Name a specific person and \
-  describe their hard work", "Almost! Make it more personal and heartfelt"
-- total < 40: Be gentle but clear — "That's not quite a tribute yet. \
+Feedback guidelines (these go straight to the user on WhatsApp):
+- total >= 70: Be warm and appreciative. e.g. "What a beautiful tribute!", \
+  "That person would feel so appreciated!", "That's fire!"
+- total 40 to 69: Be encouraging. e.g. "Good start, name a specific person \
+  and describe their hard work", "Almost there, make it more personal".
+- total < 40: Be gentle but clear. e.g. "That's not quite a tribute yet. \
   Try honouring a specific hardworking person you know with some warmth!"
+
+STYLE RULES for feedback (strict):
+- Do NOT use em-dashes or en-dashes (no '—', no '–'). Use a comma, period, \
+  or colon instead.
+- Keep feedback to 1 short sentence. Plain text only, simple punctuation.
+- Do not start sentences with "Em" or "Hmm" or filler words.
 """
 
 
@@ -368,6 +390,17 @@ class TributeScore:
     score: float
     feedback: str
     raw_response: str
+
+
+def _sanitize_user_text(text: str) -> str:
+    """Replace em-dashes and en-dashes with plain punctuation for user copy."""
+    if not text:
+        return text
+    return (
+        text.replace("\u2014", ", ")
+        .replace("\u2013", ", ")
+        .replace(" , ", ", ")
+    )
 
 
 class IntentClassifier:
@@ -428,9 +461,11 @@ class IntentClassifier:
     # ── Tribute Scoring ──────────────────────────────────────────────────────
 
     async def score_tribute(self, tribute_text: str) -> TributeScore:
-        """Score a Workers' Day tribute using a 5-dimension rubric and return feedback.
+        """Score a Workers' Day tribute using the 5-dimension LLM rubric.
 
-        Falls back to a heuristic scorer if the LLM is unavailable.
+        We trust the LLM. The prompt itself enforces calibration and
+        anti-gaming rules; no post-hoc deterministic scaling or capping.
+        Falls back to a simple heuristic only if the LLM is unavailable.
         """
         try:
             client = self._get_client()
@@ -445,26 +480,7 @@ class IntentClassifier:
                 response_format={"type": "json_object"},
             )
             raw = completion.choices[0].message.content or "{}"
-            parsed = self._parse_tribute_score(raw)
-            scaled = self._apply_quality_scaling(tribute_text, parsed.score)
-            capped = self._apply_score_guardrails(tribute_text, scaled)
-            if capped != scaled:
-                logger.info(
-                    "Score guardrail applied: %.2f -> %.2f for tribute: %s",
-                    scaled, capped, tribute_text[:60],
-                )
-            final_score = capped
-            if final_score != parsed.score:
-                logger.info(
-                    "Score adjusted: LLM=%.2f -> scaled=%.2f -> final=%.2f for tribute: %s",
-                    parsed.score, scaled, final_score, tribute_text[:60],
-                )
-                return TributeScore(
-                    score=final_score,
-                    feedback=parsed.feedback,
-                    raw_response=parsed.raw_response,
-                )
-            return parsed
+            return self._parse_tribute_score(raw)
 
         except Exception as exc:
             logger.warning("LLM tribute scoring failed, using fallback: %s", exc)
@@ -530,7 +546,7 @@ class IntentClassifier:
             else:
                 return TributeScore(score=0.0, feedback="", raw_response=raw)
 
-        feedback = str(data.get("feedback", ""))
+        feedback = _sanitize_user_text(str(data.get("feedback", "")))
 
         if "total" in data and "tribute_specificity" in data:
             dims = {
@@ -748,133 +764,22 @@ class IntentClassifier:
                             raw_response="")
 
     def _fallback_score_tribute(self, text: str) -> TributeScore:
-        """Heuristic tribute scorer when LLM is unavailable — 2-decimal normalized."""
-        lowered = text.lower().strip()
-        words = re.findall(r"\b\w+\b", lowered)
-        word_count = len(words)
+        """Conservative fallback when the LLM is unreachable.
 
-        strong = [
-            r"\bthank\s+(?:you|u)\s+(?:to|for)\b", r"\bappreciate\b",
-            r"\b(?:god|Allah)\s+(?:bless|reward)\s+(?:your|the)\s+(?:hustle|work|effort)\b",
-            r"\bhardwork\w*\b", r"\btireless\b", r"\bnever\s+stop\b",
-            r"\bmore\s+grace\b", r"\bmore\s+strength\b",
-            r"\bworkers?\s*day\b",
-        ]
-        medium = [
-            r"\bhustle\b", r"\bgrind\b", r"\bdedicate\b",
-            r"\brespect\b", r"\bsalute\b", r"\bshout\s*out\b",
-            r"\bgod\s+bless\b",
-        ]
-        weak = [
-            r"\bworker\b", r"\bwork\b", r"\beffort\b", r"\blabour\b",
-            r"\bsacrifice\b",
-        ]
-
-        score = 0.20
-        if any(re.search(p, lowered) for p in strong):
-            score = 0.70
-        elif any(re.search(p, lowered) for p in medium):
-            score = 0.55
-        elif any(re.search(p, lowered) for p in weak):
-            score = 0.45
-
-        if word_count >= 15:
-            score = min(1.0, score + 0.15)
-        elif word_count >= 10:
-            score = min(1.0, score + 0.10)
-
-        score = self._apply_quality_scaling(text, round(score, 2))
-        score = self._apply_score_guardrails(text, score)
-
-        if score >= 0.50:
-            feedback = "That's a beautiful tribute! They would feel so appreciated."
-        else:
-            feedback = "That's nice, but try a more specific tribute to a hardworking person you know!"
-
-        return TributeScore(score=score, feedback=feedback, raw_response="")
-
-    @staticmethod
-    def _apply_quality_scaling(tribute_text: str, llm_score: float) -> float:
-        """Map the LLM's natural score scale to the unlock gate scale.
-
-        The rubric LLM consistently scores genuine tributes at 0.74-0.82, but the
-        unlock gate is 0.85. Rather than fighting the model's calibration, we
-        apply a linear transform to tributes that pass basic quality checks
-        (tribute signal + personal address + >=6 words). This preserves the LLM's
-        quality ordering while aligning the distribution with the unlock gate.
-
-        Mapping: adjusted = 0.26 + 0.80 * llm_score
-          LLM 0.60 -> 0.74 (won't unlock)
-          LLM 0.74 -> 0.85 (unlocks)
-          LLM 0.80 -> 0.90 (higher tier)
-          LLM 0.90 -> 0.98 (top tier)
+        The fallback never unlocks rewards on its own (max 0.70). It only
+        keeps the bot reachable so users get a sensible reply during outages.
         """
-        lowered = tribute_text.lower()
-        words = re.findall(r"\b\w+\b", lowered)
-
-        has_tribute = bool(
-            re.search(r"\bthank\w*\b", lowered)
-            or re.search(r"\bappreciate\b", lowered)
-            or re.search(r"\bhustle\b", lowered)
-            or re.search(r"\bhardwork\w*\b", lowered)
-            or re.search(r"\btireless\b", lowered)
-            or re.search(r"\bworker\b", lowered)
-            or re.search(r"\bgrind\b", lowered)
-        )
-        has_address = bool(
-            re.search(r"\b(?:my|our)\s+(?:mama|mummy|mum|papa|daddy|dad|father|mother|parent|brother|sister|aunty|uncle|friend|colleague|boss|oga|baba)\b", lowered)
-            or re.search(r"\b(?:mama|papa|baba|boss|oga|madam)\s+\w+\b", lowered)
-            or re.search(r"\b\w+\s+(?:wey|who|that|wey\s+dey)\s+(?:work|sell|hustle|drive|guard|clean|teach)\b", lowered)
-        )
-
-        if has_tribute and has_address and len(words) >= 6 and llm_score >= 0.60:
-            return round(min(1.0, 0.26 + 0.80 * llm_score), 2)
-
-        return llm_score
-
-    @staticmethod
-    def _apply_score_guardrails(tribute_text: str, score: float) -> float:
-        """Deterministic caps for clearly deficient tributes. Never boosts scores."""
-        lowered = tribute_text.lower()
-        words = re.findall(r"\b\w+\b", lowered)
+        words = re.findall(r"\b\w+\b", text.lower())
         word_count = len(words)
-
-        text_chars = re.sub(r"\s", "", tribute_text)
-        emoji_pattern = re.compile(
-            r"[\U0001F600-\U0001F64F\U0001F300-\U0001F5FF"
-            r"\U0001F680-\U0001F6FF\U0001F1E0-\U0001F1FF"
-            r"\U00002702-\U000027B0\U0000FE00-\U0000FE0F"
-            r"\U0001F900-\U0001F9FF\U0001FA00-\U0001FA6F"
-            r"\U0001FA70-\U0001FAFF\U00002600-\U000026FF]+",
-            flags=re.UNICODE,
-        )
-        emoji_chars = len(emoji_pattern.findall(text_chars))
-        total_chars = max(len(text_chars), 1)
-
-        if emoji_chars / total_chars > 0.70 and word_count < 3:
-            return min(score, 0.40)
-
-        tribute_signal = bool(
-            re.search(r"\bthank\w*\b", lowered)
-            or re.search(r"\bappreciate\b", lowered)
-            or re.search(r"\bworkers?\s*day\b", lowered)
-            or re.search(r"\bhustle\b", lowered)
-            or re.search(r"\bhardwork\w*\b", lowered)
-            or re.search(r"\btireless\b", lowered)
-            or re.search(r"\bgrind\b", lowered)
-        )
-        if not tribute_signal:
-            score = min(score, 0.50)
 
         if word_count < 5:
-            score = min(score, 0.60)
+            score = 0.30
+            feedback = "That feels too short. Tell me about a real hardworking person you know."
+        elif word_count < 12:
+            score = 0.50
+            feedback = "Nice start. Add more detail about who they are and what they do."
+        else:
+            score = 0.70
+            feedback = "Solid tribute. Try again in a moment so I can score it properly."
 
-        if word_count >= 6:
-            word_freq: dict[str, int] = {}
-            for w in words:
-                word_freq[w] = word_freq.get(w, 0) + 1
-            most_common_count = max(word_freq.values()) if word_freq else 0
-            if most_common_count >= 3 and most_common_count / word_count > 0.40:
-                score = min(score, 0.65)
-
-        return round(score, 2)
+        return TributeScore(score=score, feedback=feedback, raw_response="")

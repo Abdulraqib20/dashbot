@@ -34,6 +34,7 @@ from src.services.vtpass_vtu_service import (
 from src.services.transaction_guard import DuplicateInProgressError, TransactionGuard
 from src.services.transaction_store import TransactionStore
 from src.services.vtu_plans_cache import DataPlan, VTUPlansCache
+from src.services.win_card import render_win_card
 from whatsapp.config import WhatsAppConfig
 from whatsapp.whatsapp_client import WhatsAppClient
 
@@ -104,35 +105,104 @@ GREETING_NEW_USER = (
     "Make it personal and specific. Score *85%+* and unlock airtime, data, or cash. 💰"
 )
 
-MONEY_REQUEST_RESPONSES = [
+MONEY_REQUEST_SETUP_RESPONSES = [
     (
-        "This one dey ask for money sha lmaoo\n\n"
-        "Oga na only airtime and data I fit reason your papa. 😂\n"
-        "Go drop your aza for your village people no be for here! 😂"
+        "Ohooo you wan collect cash? 👀\n\n"
+        "No problem. Send the *amount*, *bank name*, *account number* and *account name* make I check am 😌"
     ),
     (
-        "Money ke? 😂 I love the confidence.\n\n"
-        "I for like press you 10 meter but I no too guide 💔. Na only airtime and data I fit reason you once you don pay tribute to a hardworking person."
+        "Cash abi? Say less 😏\n\n"
+        "Drop your *amount*, *bank*, *account number* and *account name* first."
+    ),
+]
+
+MONEY_REQUEST_DETAIL_NUDGE = (
+    "You never complete am 😏\n"
+    "Send *amount*, *bank name*, *account number* and *account name*."
+)
+
+MONEY_REQUEST_ROAST_RESPONSES = [
+    # (
+    #     "Lmaooo you really dropped full bank details 😭\n\n"
+    #     "DashBot no dey send cash boss. Na airtime and data only we get here.\n"
+    #     "Greed nearly carried you comot. Go send tribute make we reason legit reward 😂"
+    # ),
+    (
+        "See this clown, you sef send account details 😂\n\n"
+        "I be GehGeh student, I no dey send money\n"
+        "I fit reason you airtime and data sha. Drop a tribute to a hardworking person 😌"
+    ),
+]
+
+MONEY_REQUEST_ROAST_QUALIFIED_RESPONSES = [
+    (
+        "See this clown, you sef send account details 😂\n\n"
+        "I be GehGeh student, I no dey send money.\n"
+        "Your airtime/data reward is already unlocked sha. Tell me the amount, network, and phone number 😌"
+    ),
+]
+
+MONEY_REQUEST_BANTER_RECOVERY = [
+    (
+        "😂 Na small cruise I dey catch.\n\n"
+        "No vex. DashBot no dey send cash, na airtime and data only.\n"
+        "Drop tribute make I reason your airtime or data 😌"
+    ),
+    (
+        "You know say I whine you small 😂\n\n"
+        "I be GehGeh student, I no dey send money\n"
+        "Send tribute make we continue properly 🔥"
+    ),
+]
+
+MONEY_REQUEST_BANTER_RECOVERY_QUALIFIED = [
+    (
+        "😂 No vex sey I use you catch cruise.\n\n"
+        "But your airtime/data reward is real sha.\n"
+        "Tell me the amount, network, and phone number."
+    ),
+    (
+        "You caught me 😂 No money here.\n\n"
+        "But you already unlocked airtime/data. Say the amount, network, and number make we sort am."
+    ),
+]
+
+MONEY_REQUEST_COMPLAINT_RECOVERY = [
+    (
+        "😂 Relax, no court case abeg.\n\n"
+        "Na small cruise I dey catch. DashBot no dey send cash, only airtime and data.\n"
+        "Drop tribute make we move like serious people 😌"
+    ),
+    (
+        "No call police for me abeg 😂\n\n"
+        "I only whine you small. No cash here, na airtime and data full ground.\n"
+        "Send tribute make I sort your real reward 🔥"
+    ),
+]
+
+MONEY_REQUEST_COMPLAINT_RECOVERY_QUALIFIED = [
+    (
+        "😂 Relax, no court case abeg.\n\n"
+        "Money na cruise, but your airtime/data reward is unlocked.\n"
+        "Send amount, network, and phone number make I process am."
+    ),
+    (
+        "No vex 😂 I only whine you small.\n\n"
+        "Your real reward is airtime/data. Tell me amount, network, and number."
     ),
 ]
 
 GREETING_QUALIFIED = (
     "Yoo you're back! 🛸\n"
     "You've unlocked a Workers' Day reward!\n"
-    "Tell me what you want, airtime or data.\n"
+    "Tell me what you want, airtime, data or cash.\n"
     "Just tell me the amount, network, and phone number 😏"
 )
 
 HELP_TEXT = (
-    "*DashBot* 🎉\n\n"
-    "*Workers' Day Giveaway*\n\n"
-    "*Step 1:* Send a tribute to a hardworking person\n"
-    "*Step 2:* Score *85%+* and unlock a reward!\n\n"
-    "💡 *What scores high:*\n"
-    "• Name a *specific person* — your parent, teacher, colleague, etc.\n"
-    "• Describe *what they do* and how hard they work\n"
-    "• Make it personal: a story, memory, or heartfelt message\n\n"
-    "Airtime or data, any network, any Nigerian number. Just type naturally!"
+    "Drop a tribute to a hardworking person you know."
+    "Name them, talk about their hustle, keep it real.\n\n"
+    "Score *85%+* and you unlock free airtime, data or cash. 💰"
 )
 
 TRIBUTE_PROMPT_FOR_UNQUALIFIED = (
@@ -166,7 +236,7 @@ BUDGET_EXHAUSTED = (
 
 CONFUSED_RESPONSE = (
     "I no understand that one o 🤔\n"
-    "Type *help* to see how it works!"
+    "Type *help* to see how DashBot works!"
 )
 
 MISSING_PHONE = (
@@ -383,6 +453,20 @@ async def process_incoming_message(message: dict[str, Any]) -> None:
     if not wa_phone or not message_type:
         return
 
+    if message_id and redis_client:
+        try:
+            is_new = await redis_client.set(
+                f"whatsapp:seen_message:{message_id}",
+                "1",
+                ex=24 * 60 * 60,
+                nx=True,
+            )
+            if not is_new:
+                logger.info("Skipping duplicate WhatsApp message_id=%s from %s", message_id, wa_phone)
+                return
+        except Exception:
+            logger.debug("Message dedupe check failed for %s (continuing)", message_id, exc_info=True)
+
     if message_id:
         # Meta ties typing indicators to the inbound message ID and marks it as read.
         with suppress(Exception):
@@ -470,12 +554,10 @@ def _greet(name: Optional[str], template: str) -> str:
 
 
 OFF_TOPIC_RESPONSES = [
-    "Lol I'm just a Workers' Day bot o! 😂\n"
-    "Send a tribute to a hardworking person and grab your free airtime/data.",
-    "Haha nice try but I only do Workers' Day vibes + free airtime/data! 🎉\n"
-    "Drop a tribute to someone's hard work and let's go!",
-    "That's above my pay grade fam 😂\n"
-    "I just give out free airtime/data for Workers' Day. Send a tribute to a hardworking Nigerian to start!",
+    "Lol we don't do that here 😏\n"
+    "Drop a tribute to a hardworking person and grab your free airtime, data or cash.",
+    "That one pass my level fam 😂\n"
+    "I just give out free airtime, data or cash for Workers' Day. Send a tribute to start!",
 ]
 
 BANTER_RECOVERY_RESPONSES = [
@@ -503,6 +585,8 @@ GENERIC_DEFENSE_RESPONSE = (
 
 CONVO_TTL = 600  # 10 minutes
 PURCHASE_CONTEXT_TTL = 1800  # 30 minutes
+MONEY_REQUEST_CONTEXT_TTL = 300  # 5 minutes
+MONEY_REQUEST_ROASTED_CONTEXT_TTL = 1800  # 30 minutes
 
 async def _get_convo_context(wa_phone: str) -> list[dict[str, str]]:
     """Retrieve recent conversation history for this user from Redis."""
@@ -557,6 +641,167 @@ async def _save_purchase_context(wa_phone: str, payload: dict[str, Any]) -> None
         await redis_client.set(key, json.dumps(payload), ex=PURCHASE_CONTEXT_TTL)
     except Exception:
         pass
+
+
+async def _get_money_request_context(wa_phone: str) -> dict[str, Any]:
+    if not redis_client:
+        return {}
+    try:
+        key = f"money_req:{wa_phone}"
+        raw = await redis_client.get(key)
+        if raw:
+            data = json.loads(raw)
+            if isinstance(data, dict):
+                return data
+    except Exception:
+        pass
+    return {}
+
+
+async def _save_money_request_context(
+    wa_phone: str, payload: dict[str, Any], ttl: int = MONEY_REQUEST_CONTEXT_TTL,
+) -> None:
+    if not redis_client:
+        return
+    try:
+        key = f"money_req:{wa_phone}"
+        await redis_client.set(key, json.dumps(payload), ex=ttl)
+    except Exception:
+        pass
+
+
+async def _clear_money_request_context(wa_phone: str) -> None:
+    if not redis_client:
+        return
+    try:
+        await redis_client.delete(f"money_req:{wa_phone}")
+    except Exception:
+        pass
+
+
+def _looks_like_money_request_details(text: str) -> bool:
+    lowered = text.lower()
+
+    has_account_number = bool(re.search(r"(?<!\d)\d{10}(?!\d)", text))
+    has_bank = any(
+        bank in lowered for bank in (
+            "opay", "palmpay", "moniepoint", "kuda", "gtb", "uba", "zenith",
+            "access", "first bank", "fcmb", "sterling", "union bank", "wema",
+            "keystone", "fidelity", "ecobank", "stanbic", "providus",
+        )
+    )
+    has_amount = bool(
+        re.search(r"(?:₦|ngn)\s*\d", lowered)
+        or re.search(r"(?<!\d)\d{2,5}k\b", lowered)
+        or re.search(r"(?<!\d)\d{3,6}(?!\d)", lowered)
+    )
+
+    return has_account_number or (has_bank and has_amount)
+
+
+def _is_money_prank_banter(text: str) -> bool:
+    lowered = text.lower()
+    cues = (
+        "whine me", "whyne me", "wine me", "whyning me", "whining me",
+        "na whine", "you whine", "you whyne", "you whyning",
+        "cruise me", "play me", "prank me", "deceive me", "scam me",
+        "so you don", "you don whine", "you don whyne",
+    )
+    return any(cue in lowered for cue in cues)
+
+
+def _is_money_prank_complaint(text: str) -> bool:
+    lowered = text.lower()
+    cues = (
+        "lied", "lie", "liar", "report you", "report am", "report to the cops",
+        "cops", "police", "fraud", "scam", "deceive", "use me play",
+        "you use me play", "waste my time", "court case",
+    )
+    return any(cue in lowered for cue in cues)
+
+
+def _recent_bot_money_roast(convo_history: Optional[list[dict[str, str]]]) -> bool:
+    if not convo_history:
+        return False
+
+    roast_markers = (
+        "i no dey send money",
+        "dashbot no dey send cash",
+        "no cash here boss",
+        "you sef send account details",
+        "who tell you say bot dey do bank transfer",
+    )
+
+    for exchange in reversed(convo_history[-3:]):
+        bot_msg = str(exchange.get("bot", "")).lower()
+        if any(marker in bot_msg for marker in roast_markers):
+            return True
+    return False
+
+
+async def _handle_money_request(
+    sender_phone: str,
+    text: str,
+    convo_history: Optional[list[dict[str, str]]] = None,
+    reward_tier: Optional[int] = None,
+) -> str:
+    money_ctx = await _get_money_request_context(sender_phone)
+
+    if money_ctx.get("stage") == "awaiting_details":
+        if _looks_like_money_request_details(text):
+            logger.info("Money prank roast hit for %s", sender_phone)
+            await _save_money_request_context(
+                sender_phone,
+                {
+                    "stage": "roasted",
+                    "roasted_at": datetime.utcnow().isoformat(),
+                },
+                ttl=MONEY_REQUEST_ROASTED_CONTEXT_TTL,
+            )
+            if reward_tier:
+                return random.choice(MONEY_REQUEST_ROAST_QUALIFIED_RESPONSES)
+            return random.choice(MONEY_REQUEST_ROAST_RESPONSES)
+        logger.info("Money prank awaiting-details nudge hit for %s", sender_phone)
+        return MONEY_REQUEST_DETAIL_NUDGE
+
+    if money_ctx.get("stage") in {"roasted", "complaining"} or _recent_bot_money_roast(convo_history):
+        if _is_money_prank_complaint(text):
+            logger.info("Money prank complaint recovery hit for %s", sender_phone)
+            await _save_money_request_context(
+                sender_phone,
+                {
+                    "stage": "complaining",
+                    "complaining_at": datetime.utcnow().isoformat(),
+                },
+                ttl=MONEY_REQUEST_ROASTED_CONTEXT_TTL,
+            )
+            if reward_tier:
+                return random.choice(MONEY_REQUEST_COMPLAINT_RECOVERY_QUALIFIED)
+            return random.choice(MONEY_REQUEST_COMPLAINT_RECOVERY)
+
+        if _is_money_prank_banter(text):
+            logger.info("Money prank recovery hit for %s", sender_phone)
+            await _save_money_request_context(
+                sender_phone,
+                {
+                    "stage": "complaining",
+                    "complaining_at": datetime.utcnow().isoformat(),
+                },
+                ttl=MONEY_REQUEST_ROASTED_CONTEXT_TTL,
+            )
+            if reward_tier:
+                return random.choice(MONEY_REQUEST_BANTER_RECOVERY_QUALIFIED)
+            return random.choice(MONEY_REQUEST_BANTER_RECOVERY)
+
+    logger.info("Money prank setup hit for %s", sender_phone)
+    await _save_money_request_context(
+        sender_phone,
+        {
+            "stage": "awaiting_details",
+            "started_at": datetime.utcnow().isoformat(),
+        },
+    )
+    return random.choice(MONEY_REQUEST_SETUP_RESPONSES)
 
 
 def _is_reward_banter(text_lower: str) -> bool:
@@ -651,18 +896,62 @@ def _resolve_delivery_phone(phone: str) -> str:
     return sandbox_phone
 
 
+async def _send_win_card_image(
+    *,
+    sender_phone: str,
+    delivery_phone: str,
+    network: str,
+    amount: int,
+    product_label: str,
+) -> None:
+    """Render a celebration win card and send it as an image.
+
+    Best-effort: any failure is logged and swallowed so the text confirmation
+    flow stays intact. Money rewards never trigger this (DashBot doesn't
+    actually disburse cash, that flow is a prank).
+    """
+    if not whatsapp_client:
+        return
+    try:
+        png_bytes = await asyncio.to_thread(
+            render_win_card,
+            amount=amount,
+            phone=delivery_phone,
+            network=network,
+            product_label=product_label,
+        )
+        result = await whatsapp_client.upload_and_send_image(
+            to_phone_number=sender_phone,
+            image_bytes=png_bytes,
+            filename=f"dashbot_win_{amount}.png",
+        )
+        if not result.get("success"):
+            logger.warning(
+                "Win card image send failed for %s: %s",
+                sender_phone, result.get("error"),
+            )
+    except Exception as exc:
+        logger.warning("Win card image render/send error for %s: %s", sender_phone, exc)
+
+
 def _should_unlock_on_consistent_near_miss(
     score: float,
     unlock_threshold: float,
     attempt_count: int,
     recent_scores: list[float],
 ) -> bool:
+    if score >= unlock_threshold:
+        return False
+    if attempt_count < 3 or len(recent_scores) < 3:
+        return False
+
+    recent_three = recent_scores[:3]
+    average_recent = sum(recent_three) / len(recent_three)
+
     return (
-        score < unlock_threshold
-        and score >= 0.8
-        and attempt_count >= 3
-        and len(recent_scores) == 3
-        and min(recent_scores) >= 0.75
+        score >= max(0.70, unlock_threshold - 0.15)
+        and min(recent_three) >= 0.60
+        and average_recent >= 0.66
     )
 
 
@@ -688,6 +977,7 @@ async def handle_message(
     reward_tier: Optional[int] = user.get("reward_tier")
     name: Optional[str] = user.get("display_name") or display_name
     purchase_context = await _get_purchase_context(sender_phone)
+    money_request_context = await _get_money_request_context(sender_phone)
 
     # ── Admin slash commands (before intent classification) ──
     text_stripped = text.strip().lower()
@@ -728,6 +1018,11 @@ async def handle_message(
     if text_stripped == "/delete_user" and not is_admin:
         return "Nice try 😏 This command is for admins only!"
 
+    if money_request_context.get("stage") == "awaiting_details":
+        if text_stripped in {"cancel", "nevermind", "never mind", "leave am", "forget am"}:
+            await _clear_money_request_context(sender_phone)
+            return "Sharp. I don drop that cash gist 😌"
+
     # 2. Check if giveaway is active
     giveaway_active = await config_store.is_active()
 
@@ -755,8 +1050,51 @@ async def handle_message(
     if parsed.intent == "balance_check":
         return await handle_balance_check()
 
+    if reward_tier and parsed.intent in ("airtime_purchase", "data_purchase"):
+        if money_request_context.get("stage") in {"awaiting_details", "roasted", "complaining"}:
+            await _clear_money_request_context(sender_phone)
+
+    if (
+        (money_request_context.get("stage") in {"roasted", "complaining"} or _recent_bot_money_roast(convo_history))
+        and _is_money_prank_complaint(text)
+        and not (reward_tier and parsed.intent in ("airtime_purchase", "data_purchase"))
+    ):
+        logger.info("Money prank complaint recovery hit for %s via router", sender_phone)
+        await _save_money_request_context(
+            sender_phone,
+            {
+                "stage": "complaining",
+                "complaining_at": datetime.utcnow().isoformat(),
+            },
+            ttl=MONEY_REQUEST_ROASTED_CONTEXT_TTL,
+        )
+        return random.choice(MONEY_REQUEST_COMPLAINT_RECOVERY)
+
+    if (
+        (money_request_context.get("stage") in {"roasted", "complaining"} or _recent_bot_money_roast(convo_history))
+        and _is_money_prank_banter(text)
+        and not (reward_tier and parsed.intent in ("airtime_purchase", "data_purchase"))
+    ):
+        logger.info("Money prank recovery hit for %s via router", sender_phone)
+        await _save_money_request_context(
+            sender_phone,
+            {
+                "stage": "complaining",
+                "complaining_at": datetime.utcnow().isoformat(),
+            },
+            ttl=MONEY_REQUEST_ROASTED_CONTEXT_TTL,
+        )
+        return random.choice(MONEY_REQUEST_BANTER_RECOVERY)
+
     if parsed.intent == "money_request":
-        return random.choice(MONEY_REQUEST_RESPONSES)
+        return await _handle_money_request(sender_phone, text, convo_history, reward_tier)
+
+    if money_request_context.get("stage") == "awaiting_details":
+        if _looks_like_money_request_details(text):
+            return await _handle_money_request(sender_phone, text, convo_history, reward_tier)
+        await _clear_money_request_context(sender_phone)
+    elif money_request_context.get("stage") in {"roasted", "complaining"}:
+        await _clear_money_request_context(sender_phone)
 
     if parsed.intent == "off_topic":
         if reward_tier and _is_reward_banter(text.lower()):
@@ -888,7 +1226,7 @@ async def handle_worker_tribute(
             "User %s unlocked Workers' Day tier ₦%d (reason=%s, score=%.2f, recent_scores=%s)",
             sender_phone, tier, unlock_reason, score, recent_scores[:3],
         )
-        return GiveawayEngine.get_reward_unlock_response(score, display_name)
+        return GiveawayEngine.get_reward_unlock_response(score, display_name, unlock_reason)
 
     if score >= 0.50:
         return GiveawayEngine.get_near_miss_response(score, attempt_count)
@@ -908,7 +1246,7 @@ async def handle_worker_tribute(
     else:
         return (
             f"{feedback}\n"
-            f'Tip: think of one specific person — describe their hard work and what it means to you: '
+            f'Tip: think of one specific person, describe their hard work and what it means to you: '
             f"a prayer, memory, or creative spin 🌟"
         )
 
@@ -1053,6 +1391,14 @@ async def handle_airtime_purchase(
             await config_store.increment_spent(amount)
         with suppress(Exception):
             await user_store.finalize_gift_claim(user_id)
+
+        await _send_win_card_image(
+            sender_phone=sender_phone,
+            delivery_phone=delivery_phone,
+            network=network,
+            amount=int(amount),
+            product_label="Airtime",
+        )
 
         return (
             f"\u20a6{amount:,.0f} {network.upper()} airtime sent to {delivery_phone}! 🎉\n\n"
@@ -1309,6 +1655,19 @@ async def handle_data_purchase(
             await config_store.increment_spent(selected.amount)
         with suppress(Exception):
             await user_store.finalize_gift_claim(user_id)
+
+        data_label = (
+            selected.data_amount_display
+            if getattr(selected, "data_amount_display", None)
+            else selected.label
+        )
+        await _send_win_card_image(
+            sender_phone=sender_phone,
+            delivery_phone=delivery_phone,
+            network=network,
+            amount=int(selected.amount),
+            product_label=f"{data_label} Data",
+        )
 
         return (
             f"{selected.label} {network.upper()} data sent to {delivery_phone}! 🎉\n\n"

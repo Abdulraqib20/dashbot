@@ -159,6 +159,87 @@ class WhatsAppClient:
             logger.error(f"❌ Error uploading/sending audio: {e}", exc_info=True)
             return {"success": False, "error": str(e)}
 
+    async def upload_and_send_image(
+        self,
+        to_phone_number: str,
+        image_bytes: bytes,
+        caption: Optional[str] = None,
+        filename: str = "win_card.png",
+        mime_type: str = "image/png",
+    ) -> Dict[str, Any]:
+        """Upload an image to WhatsApp Media API and send it as an image message.
+
+        Args:
+            to_phone_number: Recipient phone number.
+            image_bytes: PNG/JPEG bytes for the image.
+            caption: Optional caption shown beneath the image.
+            filename: Filename hint for the upload (cosmetic).
+            mime_type: MIME type, defaults to image/png.
+
+        Returns:
+            {"success": bool, "media_id": str, "message_id": str} on success,
+            otherwise {"success": False, "error": str}.
+        """
+        try:
+            logger.info(
+                "Uploading image (%d bytes, %s) to WhatsApp Media API",
+                len(image_bytes), mime_type,
+            )
+
+            upload_url = f"{self.media_url}/{self.phone_number_id}/media"
+            headers = {"Authorization": f"Bearer {self.access_token}"}
+
+            form_data = aiohttp.FormData()
+            form_data.add_field(
+                "file",
+                image_bytes,
+                filename=filename,
+                content_type=mime_type,
+            )
+            form_data.add_field("messaging_product", "whatsapp")
+            form_data.add_field("type", mime_type)
+
+            async with aiohttp.ClientSession() as session:
+                async with session.post(upload_url, data=form_data, headers=headers) as upload_resp:
+                    if upload_resp.status != 200:
+                        error_text = await upload_resp.text()
+                        logger.error("Image upload failed: %s - %s", upload_resp.status, error_text)
+                        return {"success": False, "error": f"Upload failed: {upload_resp.status}"}
+
+                    upload_data = await upload_resp.json()
+                    media_id = upload_data.get("id")
+                    if not media_id:
+                        logger.error("No media_id in upload response: %s", upload_data)
+                        return {"success": False, "error": "No media ID returned"}
+
+                    logger.info("Image uploaded successfully: media_id=%s", media_id)
+
+            image_payload: Dict[str, Any] = {"id": media_id}
+            if caption:
+                image_payload["caption"] = caption
+
+            payload = {
+                "messaging_product": "whatsapp",
+                "recipient_type": "individual",
+                "to": to_phone_number,
+                "type": "image",
+                "image": image_payload,
+            }
+
+            send_result = await self._send_message(payload)
+            if send_result.get("success"):
+                message_id = (
+                    send_result.get("data", {}).get("messages", [{}])[0].get("id")
+                )
+                return {"success": True, "media_id": media_id, "message_id": message_id}
+
+            logger.error("Failed to send image message: %s", send_result.get("error"))
+            return {"success": False, "error": send_result.get("error")}
+
+        except Exception as exc:
+            logger.error("Error uploading/sending image: %s", exc, exc_info=True)
+            return {"success": False, "error": str(exc)}
+
     async def download_media(self, media_id: str) -> Optional[bytes]:
         try:
             media_info_url = f"{self.media_url}/{media_id}"
