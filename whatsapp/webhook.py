@@ -251,6 +251,12 @@ PRODUCT_CLARIFICATION_RECOVERY = (
     "network you sent."
 )
 
+THANKS_AFTER_CLAIM_RESPONSES = [
+    "You're welcome boss 🙌\nEnjoy am, and Happy Workers' Day! 🎉",
+    "Anytime fam 🙌\nGo tell another hardworking person they're appreciated today 💪",
+    "No wahala 😎 Na you sef try.\nHappy Workers' Day! 🎊",
+]
+
 GIVEAWAY_PAUSED = (
     "Giveaway is on a quick break rn ⏸️\n"
     "Check back soon!"
@@ -923,6 +929,95 @@ def _is_product_clarification_complaint(text: str) -> bool:
     return _has_explicit_airtime_keyword(lowered) and _has_explicit_data_keyword(lowered)
 
 
+_PURCHASE_SIGNAL_NETWORK_PATTERN = re.compile(
+    r"\b(?:mtn|glo|airtel|9mobile|etisalat|9mob)\b"
+)
+
+
+def _has_purchase_signal(text: str) -> bool:
+    """User's current message has at least one concrete purchase token
+    (a digit or a network name).
+
+    Used by the airtime/data handlers to refuse trusting LLM-filled
+    amounts/sizes when the user only typed something like "data" or
+    "airtime" right after unlocking. Without this, the LLM happily
+    fills ``amount`` / ``data_size_mb`` from the reward-tier context
+    and the bot auto-delivers without ever asking.
+    """
+    lowered = text.strip().lower()
+    if not lowered:
+        return False
+    if re.search(r"\d", lowered):
+        return True
+    return bool(_PURCHASE_SIGNAL_NETWORK_PATTERN.search(lowered))
+
+
+def _user_history_has_explicit_data_size(
+    text: str,
+    convo_history: Optional[list[dict[str, str]]],
+) -> bool:
+    """True if the current text or any recent USER message mentions a data
+    size with a unit (gb/gig/g/mb).
+
+    The LLM occasionally hallucinates ``data_size_mb`` from unrelated numeric
+    context. Real example from logs: a qualified user said "200 naira" (an
+    airtime amount), the bot routed through the ambiguous-product gate, and
+    a few turns later when the user typed only "mtb" the LLM returned
+    ``data_size_mb=200`` for the data flow -- producing a 200MB plan match
+    and an overclaim roast for a network reply that never had a size.
+
+    Bot messages are intentionally excluded (the bot's plan list always
+    contains "100MB / 1GB / ..." which would otherwise greenlight any
+    inferred size).
+    """
+    if _extract_data_size_hint_mb(text) is not None:
+        return True
+    if not convo_history:
+        return False
+    for exchange in reversed(convo_history[-3:]):
+        user_msg = str(exchange.get("user", ""))
+        if user_msg and _extract_data_size_hint_mb(user_msg) is not None:
+            return True
+    return False
+
+
+_GRATITUDE_PATTERN = re.compile(
+    r"\b(?:thanks?|thank\s*(?:you|u)|tnx|thx|"
+    r"ty(?=[\s\.\!\?]|$)|appreciate(?:\s+(?:it|you|u))?|"
+    r"cheers|bless\s*(?:you|u)|god\s*bless(?:\s+you|\s+u)?|"
+    r"daalu|nagode|jazakallah(?:\s+khairan)?|barakallah|"
+    r"more\s+grace|na\s+god\s+go\s+bless\s+you)\b",
+    re.IGNORECASE,
+)
+
+
+_GRATITUDE_REQUEST_CUES = (
+    " want ", " need ", " send ", " give ", " buy ", " get ",
+    "send me", "give me", "i want", "i need",
+)
+
+
+def _is_gratitude_message(text: str) -> bool:
+    """User is just saying thank-you, not asking for anything new.
+
+    Tight bound on length so a paragraph that happens to contain "thanks"
+    still flows through the LLM. Empty text and very long messages are
+    rejected so we don't accidentally swallow a tribute that ends with
+    "...thanks for the airtime". Course-correction lines like "no thanks
+    i want airtime" are also rejected so they continue down the normal
+    purchase path.
+    """
+    stripped = text.strip()
+    if not stripped or len(stripped) > 80:
+        return False
+    if not _GRATITUDE_PATTERN.search(stripped):
+        return False
+    padded = f" {stripped.lower()} "
+    if any(cue in padded for cue in _GRATITUDE_REQUEST_CUES):
+        return False
+    return True
+
+
 def _looks_like_money_request_details(text: str) -> bool:
     lowered = text.lower()
 
@@ -1308,6 +1403,15 @@ async def handle_message(
                 await _clear_money_request_context(sender_phone)
             return PRODUCT_CLARIFICATION_RECOVERY
 
+    # A simple "thanks" / "thank you" after a successful delivery currently
+    # falls into the off_topic bucket and gets the dismissive
+    # "Lol we don't do that here" copy. That's a terrible last impression
+    # right after the bot just paid out a reward. Acknowledge gratitude
+    # warmly when the user has either unlocked a tier or already claimed.
+    if (gift_claimed or reward_tier) and _is_gratitude_message(text):
+        logger.info("Gratitude guardrail hit for %s", sender_phone)
+        return random.choice(THANKS_AFTER_CLAIM_RESPONSES)
+
     # 4b. Handle universal intents (work regardless of user state)
     if parsed.intent == "greeting":
         if gift_claimed and not is_admin:
@@ -1433,7 +1537,7 @@ async def handle_message(
     if parsed.intent == "data_purchase":
         return await handle_data_purchase(
             user_id, sender_phone, parsed, message_id, text=text, reward_tier=reward_tier,
-            purchase_context=purchase_context,
+            purchase_context=purchase_context, convo_history=convo_history,
         )
 
     if parsed.intent == "worker_tribute":
@@ -1565,6 +1669,27 @@ async def handle_airtime_purchase(
 
     if purchase_context:
         parsed = _apply_airtime_context_hints(parsed, text, purchase_context)
+
+    # Same bare-product guard as data: if the user only typed "airtime"
+    # (or "i want airtime", "send me airtime", etc.) with no digit and no
+    # network keyword, drop any LLM-filled amount that came from the
+    # reward-tier context so the bot asks instead of auto-delivering.
+    ctx_backs_amount = bool(
+        purchase_context
+        and purchase_context.get("kind") == "airtime"
+        and isinstance(purchase_context.get("amount"), (int, float))
+        and float(purchase_context["amount"]) == parsed.amount
+    )
+    if (
+        parsed.amount is not None
+        and not ctx_backs_amount
+        and not _has_purchase_signal(text)
+    ):
+        logger.info(
+            "Bare-product guard dropped airtime amount=%s for %s (text=%r)",
+            parsed.amount, sender_phone, text[:40],
+        )
+        parsed.amount = None
 
     if parsed.amount is None:
         airtime_options = [
@@ -1731,6 +1856,7 @@ async def handle_data_purchase(
     text: str = "",
     reward_tier: Optional[int] = None,
     purchase_context: Optional[dict[str, Any]] = None,
+    convo_history: Optional[list[dict[str, str]]] = None,
 ) -> str:
     if not vtu_service or not plans_cache or not config_store or not user_store:
         return random.choice(VTU_ERROR_RESPONSES)
@@ -1741,6 +1867,51 @@ async def handle_data_purchase(
     _bare = text.strip().lower()
     _bare_networks = {"mtn", "glo", "airtel", "9mobile", "etisalat", "9mob"}
     if _bare in _bare_networks:
+        parsed.data_size_mb = None
+
+    # Drop LLM-hallucinated data sizes that the user never actually specified.
+    # Real example #1: prior turn was "200 naira" (an amount, no unit), then a
+    # bare "mtb" came in and the LLM happily filled data_size_mb=200, which
+    # produced a 200MB plan match and a bogus overclaim roast.
+    # Real example #2 (Mum2 screenshot): user said only "data" right after
+    # unlocking with reward_tier=100. The LLM filled data_size_mb=100 from
+    # the ₦100 tier context and the bot delivered 100MB MTN data
+    # immediately, never asking for plan/network/phone.
+    # Trust the size only if the user wrote it with a unit somewhere
+    # recently, OR the saved purchase_context already locked it in.
+    ctx_kind = (purchase_context or {}).get("kind")
+    ctx_size = (purchase_context or {}).get("data_size_mb")
+    ctx_backs_size = (
+        ctx_kind == "data"
+        and isinstance(ctx_size, int)
+        and ctx_size == parsed.data_size_mb
+    )
+
+    if (
+        parsed.data_size_mb is not None
+        and not ctx_backs_size
+        and not _user_history_has_explicit_data_size(text, convo_history)
+    ):
+        logger.info(
+            "Dropping unbacked data_size_mb=%s for %s (text=%r)",
+            parsed.data_size_mb, sender_phone, text[:60],
+        )
+        parsed.data_size_mb = None
+
+    # Belt-and-braces: when the current message has no digit AND no network
+    # keyword, the user said something like "data" / "i want data" /
+    # "send me data". There's literally nothing concrete in this turn to
+    # deliver against. Don't let the LLM bypass the question flow with
+    # values it pulled out of the reward-tier context.
+    if (
+        not _has_purchase_signal(text)
+        and not ctx_backs_size
+        and parsed.data_size_mb is not None
+    ):
+        logger.info(
+            "Bare-product guard dropped data_size_mb=%s for %s (text=%r)",
+            parsed.data_size_mb, sender_phone, text[:40],
+        )
         parsed.data_size_mb = None
 
     if parsed.data_size_mb is None:
