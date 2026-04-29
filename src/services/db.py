@@ -86,8 +86,8 @@ CREATE TABLE IF NOT EXISTS giveaway_config (
     is_active               BOOLEAN NOT NULL DEFAULT TRUE,
     wish_score_threshold    REAL NOT NULL DEFAULT 0.6,
     reward_unlock_threshold REAL NOT NULL DEFAULT 0.85,
-    max_gift_amount         REAL NOT NULL DEFAULT 500,
-    total_budget            REAL NOT NULL DEFAULT 50000,
+    max_gift_amount         REAL NOT NULL DEFAULT 1000,
+    total_budget            REAL NOT NULL DEFAULT 10000,
     total_spent             REAL NOT NULL DEFAULT 0,
     created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -137,10 +137,12 @@ CREATE TABLE IF NOT EXISTS tier_inventory (
 );
 
 INSERT INTO tier_inventory (tier_amount, total_count, remaining_count) VALUES
+    (50,   8,  8),
     (100,  6,  6),
     (200, 10, 10),
     (300, 10, 10),
-    (500,  8,  8)
+    (500,  4,  4),
+    (1000, 2,  2)
 ON CONFLICT (tier_amount) DO NOTHING;
 """
 
@@ -154,20 +156,13 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT FAL
 ALTER TABLE users ADD COLUMN IF NOT EXISTS reward_tier INTEGER;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS claim_lock_until TIMESTAMPTZ;
 ALTER TABLE giveaway_config ADD COLUMN IF NOT EXISTS reward_unlock_threshold REAL NOT NULL DEFAULT 0.85;
-DO $$
-BEGIN
-    IF EXISTS (SELECT 1 FROM tier_inventory WHERE tier_amount = 50) THEN
-        DELETE FROM tier_inventory WHERE tier_amount = 50;
-        INSERT INTO tier_inventory (tier_amount, total_count, remaining_count) VALUES
-            (100,  6,  6),
-            (200, 10, 10),
-            (300, 10, 10),
-            (500,  8,  8)
-        ON CONFLICT (tier_amount) DO UPDATE
-            SET total_count = EXCLUDED.total_count,
-                remaining_count = EXCLUDED.remaining_count;
-    END IF;
-END $$;
+INSERT INTO tier_inventory (tier_amount, total_count, remaining_count)
+VALUES (50, 8, 8), (1000, 2, 2)
+ON CONFLICT (tier_amount) DO NOTHING;
+UPDATE giveaway_config
+SET max_gift_amount = GREATEST(max_gift_amount, 1000),
+    updated_at = NOW()
+WHERE id = 1;
 """
 
 

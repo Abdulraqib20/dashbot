@@ -18,11 +18,7 @@ logger = logging.getLogger(__name__)
 
 REWARD_SCORE_THRESHOLD = 0.85
 
-SCORE_TIER_BRACKETS: list[tuple[float, list[int]]] = [
-    (0.95, [300, 500]),
-    (0.90, [200, 300]),
-    (0.85, [100, 200]),
-]
+WHEEL_REWARD_TIERS: list[int] = [50, 100, 200, 300, 500, 1000]
 
 
 class GiveawayEngine:
@@ -30,11 +26,12 @@ class GiveawayEngine:
         self.db = database
 
     def _eligible_tiers_for_score(self, score: float) -> list[int]:
-        """Return the tier amounts a given score qualifies for, best bracket first."""
-        for threshold, tiers in SCORE_TIER_BRACKETS:
-            if score >= threshold:
-                return tiers
-        return [t for _, t in SCORE_TIER_BRACKETS for t in t]
+        """Return all wheel tiers.
+
+        The score qualifies a user for the wheel; it no longer restricts
+        which prize amounts the wheel can land on.
+        """
+        return WHEEL_REWARD_TIERS.copy()
 
     async def assign_tier(self, score: float = 0.85) -> Optional[int]:
         """Pick a random tier weighted by remaining inventory, scoped by score bracket.
@@ -316,15 +313,12 @@ class GiveawayEngine:
         responses = [
             (
                 f"{amount} LOCKED IN! 🎉\n\n"
-                f"{name_bit} raffle came through. Pick airtime or data and tell me the network and number to send to 😏"
+                f"{name_bit} raffle came through.\n\n"
+                f"Airtime or data? Pick one 🥳"
             ),
-            # (
-            #     f"You won {amount}! 🔥\n\n"
-            #     f"{name_bit} reward is locked in. Pick airtime or data and tell me the network and number to send to 😏"
-            # ),
             (
-                f"The wheel said {amount} and the wheel doesn't lie! 🎡\n\n"
-                f"{name_bit} airtime/data of up to {amount} is ready. Tell me the network and number to send to 😏"
+                f"The wheel said you won {amount} and the wheel doesn't lie! 🎡\n\n"
+                f"Airtime or data? Pick one 🥳"
             ),
         ]
         return random.choice(responses)
@@ -334,6 +328,4 @@ class GiveawayEngine:
         """Response when all reward tiers are depleted."""
         return (
             "Omo! All Workers' Day rewards have been claimed! 😭\n\n"
-            "This Workers' Day giveaway was a MOVIE 🎬\n"
-            "Thanks for celebrating with us! ✊"
         )

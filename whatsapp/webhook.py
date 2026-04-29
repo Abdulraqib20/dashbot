@@ -272,15 +272,9 @@ GIVEAWAY_PAUSED = (
     "Check back soon!"
 )
 
-# GIFT_ALREADY_CLAIMED = (
-#     "You don collect your gift already nau! 🎁\n\n"
-#     "Omo you calm down, no be buffet line 😂\n\n"
-#     "One person, one gift. Rest abeg."
-# )
-
 GIFT_ALREADY_CLAIMED = (
     "No be Gadus be this?! 👀\n\n"
-    "You don collect your gift already nau! 🎁\n\n"
+    "You don collect your gift already nau!\n\n"
     "One person, one gift. Rest abeg."
 )
 
@@ -306,7 +300,6 @@ MISSING_NETWORK = (
 
 MISSING_AMOUNT = (
     "How much airtime do you need?\n"
-    'E.g. "200 MTN airtime to 08012345678"'
 )
 
 MISSING_DATA_SIZE = (
@@ -456,7 +449,7 @@ SPIN_REVEAL_DELAY_SECONDS = 6.0
 # Mirror of segment layout in whatsapp/static/spin.html. Keeping this
 # server-side means the backend picks the exact segment to land on, so the
 # animation always agrees with the authoritative tier.
-_SPIN_SEGMENTS: list[int] = [100, 300, 100, 200, 500, 100, 300, 200]
+_SPIN_SEGMENTS: list[int] = [50, 100, 300, 50, 200, 500, 100, 50, 300, 200, 1000]
 
 
 def _pick_segment_index(tier: int) -> Optional[int]:
@@ -2028,7 +2021,7 @@ async def handle_worker_tribute(
                 body_text=(
                     "Tap below to spin the raffle wheel and reveal "
                     "what you've won.\n\n"
-                    "One tap. One spin. Good luck 🍀"
+                    "One tap. One spin. Good luck"
                 ),
                 button_text="Spin to Win!",
                 url=spin_url,
@@ -2287,7 +2280,7 @@ async def handle_airtime_purchase(
 
         return (
             f"\u20a6{amount:,.0f} {network.upper()} airtime sent to {delivery_phone}! 🎉\n\n"
-            f"Enjoy! It's a Workers' Day treat from DashBot 🎉 Tell your friends to come get theirs too!"
+            f"Enjoy! It's a Workers' Day treat from raqibcodes 🎉 Tell your friends to come get theirs too!"
         )
 
     except DuplicateInProgressError:
@@ -2624,7 +2617,7 @@ async def handle_data_purchase(
 
         return (
             f"{selected.label} {network.upper()} data sent to {delivery_phone}! 🎉\n\n"
-            f"Enjoy! It's a Workers' Day treat from DashBot 🎉 Tell your friends to come get theirs too!"
+            f"Enjoy! It's a Workers' Day treat from raqibcodes 🎉 Tell your friends to come get theirs too!"
         )
 
     except DuplicateInProgressError:

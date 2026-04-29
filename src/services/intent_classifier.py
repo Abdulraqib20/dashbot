@@ -229,6 +229,12 @@ a close hardworking person such as "my dad", "my mum", "my daddy", "my mummy", \
 very short, impersonal, purely prayer-only, or clearly low-effort. Reserve \
 totals above 93 for exceptionally personal or deeply moving tributes.
 
+Tributes can honour someone the user KNOWS OR ADMIRES. A thoughtful tribute \
+to a named public figure, civil servant, leader, teacher, doctor, or other \
+recognisable worker is valid if it describes their discipline, sacrifice, \
+responsibility, or impact. Do not require a personal relationship for public \
+figures or broad worker groups.
+
 ## Dimensions
 
 ### 1. Tribute Specificity (0–20)
@@ -322,6 +328,10 @@ Your scores MUST align with these reference points:
   market woman, every Uber driver, every cleaner, every teacher who shows up \
   every day to build this nation. You are the real MVPs. Happy Workers' Day!" \
   → ~86 (broad group but deeply felt, warm, genuine)
+- "Happy Workers' Day to Ngozi Okonjo-Iweala. Her discipline and consistency \
+  show what sustained hard work looks like over time; she keeps showing up, \
+  making difficult decisions, and carrying responsibility at the highest level." \
+  → ~87 (named admired public figure, clear work ethic, enough substance)
 - "Happy Workers' Day to my super hardworking Daddy. I love you so much. May \
   God continue to elevate you and make you enjoy the fruits of your labour." \
   → ~86 (specific close-family tribute, warm, grateful, enough to unlock even \
@@ -507,7 +517,21 @@ class IntentClassifier:
     _PROFESSIONAL_ROLE_PATTERN = re.compile(
         r"\b(?:teacher|prof|professor|lecturer|tutor|nurse|doctor|"
         r"security\s+guard|guard|driver|cleaner|mechanic|farmer|pastor|imam|"
-        r"market\s+woman|street\s+vendor|mama\s+put|colleague|boss|mentor)\b",
+        r"market\s+woman|street\s+vendor|mama\s+put|colleague|boss|mentor|"
+        r"civil\s+servant|civil\s+servants?|worker|workers|leader|minister|"
+        r"director|president|economist|official)\b",
+        re.IGNORECASE,
+    )
+    _WORKER_GROUP_PATTERN = re.compile(
+        r"\b(?:civil\s+servants?|workers?|street\s+vendors?|market\s+women|"
+        r"drivers?|cleaners?|teachers?|nurses?|doctors?|farmers?|mechanics?|"
+        r"public\s+servants?|people\s+who\s+show\s+up|anyone\s+who\s+shows?\s+up)\b",
+        re.IGNORECASE,
+    )
+    _PUBLIC_FIGURE_PATTERN = re.compile(
+        r"\b(?:ngozi\s+okonjo[-\s]iweala|okonjo[-\s]iweala|"
+        r"akinwumi\s+adesina|adesina|folorunsho\s+alakija|"
+        r"aliko\s+dangote|tony\s+elumelu)\b",
         re.IGNORECASE,
     )
     _GRATITUDE_PATTERN = re.compile(
@@ -523,7 +547,13 @@ class IntentClassifier:
         r"two\s+jobs|double\s+shifts?|wakes?\s+up\s+(?:at\s+)?\d|"
         r"at\s+\d\s*(?:am|pm)|every\s+day|every\s+morning|"
         r"sells?\s+at|hustle|grind|sacrifice|fruits?\s+of\s+(?:your|their|his|her)\s+labou?r|"
-        r"never\s+sleeps?\s+on\s+duty|rain\s+or\s+shine|tireless)\b",
+        r"never\s+sleeps?\s+on\s+duty|rain\s+or\s+shine|tireless|"
+        r"shows?\s+up|showing\s+up|keeping\s+(?:our|the)\s+country\s+running|"
+        r"keep\s+going|under\s+pressure|long\s+days?|difficult\s+decisions|"
+        r"carrying\s+responsibility|responsibility\s+at\s+the\s+highest\s+level|"
+        r"discipline|resilience|consistency|sustained\s+hard\s+work|"
+        r"solving\s+problems|high\s+standards|impact|visible\s+wins|"
+        r"invisible\s+grind|builds?\s+nations?)\b",
         re.IGNORECASE,
     )
 
@@ -544,8 +574,6 @@ class IntentClassifier:
         """
         if score.score >= self._CALIBRATION_FLOOR:
             return score
-        if score.score < 0.74:
-            return score
 
         text = tribute_text.strip()
         if len(text) < 60:
@@ -562,7 +590,9 @@ class IntentClassifier:
 
         names_close_family = bool(self._CLOSE_FAMILY_PATTERN.search(text))
         names_role = bool(self._PROFESSIONAL_ROLE_PATTERN.search(text))
-        if not (names_close_family or names_role):
+        names_worker_group = bool(self._WORKER_GROUP_PATTERN.search(text))
+        names_public_figure = bool(self._PUBLIC_FIGURE_PATTERN.search(text))
+        if not (names_close_family or names_role or names_worker_group or names_public_figure):
             return score
 
         if not self._GRATITUDE_PATTERN.search(text):
@@ -570,7 +600,19 @@ class IntentClassifier:
 
         # Require either concrete work detail OR (close-family + role-like context).
         has_concrete = bool(self._CONCRETE_WORK_PATTERN.search(text))
-        if not has_concrete and not (names_close_family and names_role):
+        if not has_concrete and not (
+            names_close_family and names_role
+            or names_worker_group
+            or names_public_figure
+        ):
+            return score
+
+        if (names_public_figure or names_worker_group) and not names_close_family:
+            if score.score < 0.55:
+                return score
+            if word_count < 35:
+                return score
+        elif score.score < 0.74:
             return score
 
         floored = max(score.score, self._CALIBRATION_FLOOR)

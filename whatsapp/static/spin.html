@@ -357,7 +357,7 @@ body {
 <!-- Header -->
 <div class="header" id="mainUI" style="display:none;">
   <div class="brand"><span class="dot"></span> DashBot</div>
-  <h1 class="title">Workers' Day Raffle</h1>
+  <h1 class="title">Raffle Wheel</h1>
   <p class="subtitle">Tap to spin and reveal your prize</p>
 </div>
 
@@ -379,7 +379,7 @@ body {
 <!-- CTA -->
 <div class="cta-wrap" id="ctaWrap" style="display:none;">
   <button class="spin-btn" id="spinBtn">Spin to Win</button>
-  <div class="cta-hint">One spin per raffle</div>
+  <div class="cta-hint">One spin per wheel</div>
 </div>
 
 <!-- Result -->
@@ -406,20 +406,25 @@ body {
   // Must mirror backend _SPIN_SEGMENTS in webhook.py
   // Solid colors per tier — no gradients.
   const TIER_COLORS = {
+    50: '#22c55e',  // green
     100: '#ff2d6e', // pink
     200: '#6c5ce7', // purple
     300: '#00d4ff', // cyan
     500: '#ffd23f', // gold
+    1000: '#f97316', // orange
   };
   const SEGMENTS = [
+    { amount: 50 },
     { amount: 100 },
     { amount: 300 },
-    { amount: 100 },
+    { amount: 50 },
     { amount: 200 },
     { amount: 500 },
     { amount: 100 },
+    { amount: 50 },
     { amount: 300 },
     { amount: 200 },
+    { amount: 1000 },
   ].map(s => ({ ...s, color: TIER_COLORS[s.amount] }));
 
   const NUM_SEGMENTS = SEGMENTS.length;
@@ -563,8 +568,8 @@ body {
   // ─── Confetti ─────────────────────────────────────────────────
   function burstConfetti(tier) {
     if (!window.confetti) return;
-    const colors = ['#ff2d6e', '#6c5ce7', '#00d4ff', '#ffd23f', '#ffffff'];
-    const count = tier >= 500 ? 140 : tier >= 300 ? 110 : 90;
+    const colors = ['#22c55e', '#ff2d6e', '#6c5ce7', '#00d4ff', '#ffd23f', '#f97316', '#ffffff'];
+    const count = tier >= 1000 ? 180 : tier >= 500 ? 140 : tier >= 300 ? 110 : 90;
 
     window.confetti({
       particleCount: count,
@@ -635,7 +640,7 @@ body {
         if (data && data.already_spun) {
           showAlreadySpun(data.tier);
         } else {
-          showError('Link expired', 'This spin link has expired or is invalid. Send another tribute on WhatsApp to get a new one.');
+          showError('Link expired', 'This spin link is missing a token. Go back to WhatsApp to get a new one.');
         }
         return;
       }
