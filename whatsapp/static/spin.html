@@ -1,667 +1,721 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>DashBot — Workers' Day Raffle 🎰</title>
-<meta name="description" content="Spin the wheel and win free airtime or data! DashBot Workers' Day Giveaway.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="theme-color" content="#0b0a14" />
+<meta name="color-scheme" content="dark" />
+<title>DashBot Raffle · Spin to Win</title>
+<meta name="description" content="Spin the DashBot Workers' Day raffle wheel and claim your prize." />
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js" defer></script>
+
 <style>
+:root {
+  --bg:      #0b0a14;
+  --surface: #15131f;
+  --line:    rgba(255, 255, 255, 0.08);
+  --text-0:  #ffffff;
+  --text-1:  rgba(255, 255, 255, 0.72);
+  --text-2:  rgba(255, 255, 255, 0.42);
+
+  --accent:        #ff2d6e;
+  --accent-press:  #e51f5b;
+
+  --safe-top:    env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 html, body {
-  height: 100%; width: 100%;
-  overflow: hidden;
-  font-family: 'Inter', system-ui, sans-serif;
-  background: #080818;
-  color: #fff;
+  height: 100%;
+  width: 100%;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text-0);
   -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
   user-select: none;
+  overscroll-behavior: none;
 }
 
 body {
+  min-height: 100dvh;
+  padding: var(--safe-top) 0 var(--safe-bottom);
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  background: radial-gradient(ellipse at 50% 30%, #1a1045 0%, #0a0e27 55%, #060612 100%);
-  min-height: 100dvh;
-  position: relative;
+  justify-content: space-between;
 }
 
-.stars {
-  position: fixed; inset: 0;
-  pointer-events: none; z-index: 0;
-  overflow: hidden;
-}
-.star {
-  position: absolute;
-  width: 2px; height: 2px;
-  background: #fff;
-  border-radius: 50%;
-  animation: twinkle var(--d, 3s) ease-in-out infinite alternate;
-  opacity: 0;
-}
-@keyframes twinkle {
-  0% { opacity: 0; transform: scale(0.5); }
-  100% { opacity: var(--o, 0.6); transform: scale(1); }
-}
+/* ─── Header ──────────────────────────────────────────────────── */
 
 .header {
+  width: 100%;
+  padding: 20px 24px 0;
   text-align: center;
-  z-index: 2;
-  margin-bottom: 12px;
 }
-.header .logo {
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 2px;
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1.5px;
   text-transform: uppercase;
-  color: rgba(255,255,255,0.5);
-  margin-bottom: 4px;
+  color: var(--text-2);
 }
-.header h1 {
-  font-size: clamp(20px, 5vw, 28px);
-  font-weight: 900;
-  background: linear-gradient(135deg, #FFD700, #FFA500, #FFD700);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  line-height: 1.2;
+.brand .dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
 }
-.header .subtitle {
-  font-size: 13px;
-  color: rgba(255,255,255,0.55);
-  margin-top: 4px;
+.title {
+  margin-top: 16px;
+  font-size: clamp(22px, 6.5vw, 28px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text-0);
+}
+.subtitle {
+  margin-top: 6px;
+  font-size: 14px;
+  color: var(--text-1);
 }
 
-.wheel-stage {
+/* ─── Wheel ───────────────────────────────────────────────────── */
+
+.stage {
   position: relative;
-  z-index: 2;
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 100%;
+  padding: 20px;
 }
 
-.wheel-wrapper {
+.wheel-wrap {
   position: relative;
-  width: min(82vw, 380px);
-  height: min(82vw, 380px);
+  width: min(86vw, 360px);
+  aspect-ratio: 1;
 }
 
-.wheel-wrapper::before {
-  content: '';
+.wheel-frame {
   position: absolute;
-  inset: -6px;
+  inset: 0;
   border-radius: 50%;
-  background: conic-gradient(from 0deg, #FFD700, #FFA500, #FF6B00, #FFD700, #FFA500, #FF6B00, #FFD700);
-  z-index: -1;
-  animation: ringRotate 8s linear infinite;
-}
-@keyframes ringRotate { to { transform: rotate(360deg); } }
-
-.wheel-wrapper::after {
-  content: '';
-  position: absolute;
-  inset: -3px;
-  border-radius: 50%;
-  background: #0a0e27;
-  z-index: -1;
-}
-
-.wheel-canvas-wrap {
-  width: 100%; height: 100%;
-  border-radius: 50%;
+  background: #1a1827;
+  border: 2px solid rgba(255, 255, 255, 0.12);
   overflow: hidden;
   will-change: transform;
-  transition: none;
-}
-.wheel-canvas-wrap.spinning {
-  transition: transform 5.5s cubic-bezier(0.12, 0.75, 0.15, 1.00);
 }
 
 #wheelCanvas {
-  width: 100%; height: 100%;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   display: block;
 }
 
 .pointer {
   position: absolute;
-  top: -18px;
+  top: -14px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 10;
-  width: 0; height: 0;
-  border-left: 16px solid transparent;
-  border-right: 16px solid transparent;
-  border-top: 30px solid #FFD700;
-  filter: drop-shadow(0 4px 12px rgba(255, 215, 0, 0.6));
+  width: 28px;
+  height: 36px;
+  z-index: 6;
+  pointer-events: none;
 }
+.pointer svg { display: block; width: 100%; height: 100%; }
 
-.center-hub {
+.hub {
   position: absolute;
   top: 50%; left: 50%;
   transform: translate(-50%, -50%);
-  z-index: 5;
-  width: 72px; height: 72px;
+  width: 78px;
+  height: 78px;
   border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, #FFE57F, #FFD700 40%, #D4A500 100%);
-  box-shadow: 0 0 20px rgba(255,215,0,0.4), inset 0 2px 4px rgba(255,255,255,0.3);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  background: #ffffff;
+  border: 4px solid #1a1827;
+  display: grid;
+  place-items: center;
+  z-index: 5;
   cursor: pointer;
-  border: 3px solid #B8860B;
-}
-.center-hub span {
   font-size: 13px;
-  font-weight: 900;
-  color: #5C3A00;
-  letter-spacing: 1px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  color: #1a1827;
+  transition: transform 0.1s ease;
+}
+.hub:active { transform: translate(-50%, -50%) scale(0.94); }
+.hub:disabled { cursor: not-allowed; }
+
+/* ─── CTA ─────────────────────────────────────────────────────── */
+
+.cta-wrap {
+  width: 100%;
+  padding: 0 20px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
 }
 
 .spin-btn {
-  z-index: 2;
-  margin-top: 20px;
-  padding: 14px 52px;
-  font-family: 'Inter', sans-serif;
-  font-size: 17px;
-  font-weight: 800;
-  color: #1a0a00;
-  background: linear-gradient(135deg, #FFE57F 0%, #FFD700 40%, #FFA500 100%);
+  width: 100%;
+  max-width: 380px;
+  padding: 16px 24px;
   border: none;
-  border-radius: 50px;
+  border-radius: 14px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  background: var(--accent);
   cursor: pointer;
-  letter-spacing: 1px;
-  box-shadow: 0 4px 24px rgba(255,165,0,0.4), 0 0 60px rgba(255,165,0,0.15);
-  transition: transform 0.15s, box-shadow 0.15s;
-  text-transform: uppercase;
+  transition: transform 0.1s ease, background 0.15s ease;
 }
-.spin-btn:active { transform: scale(0.96); }
+.spin-btn:hover  { background: var(--accent-press); }
+.spin-btn:active { transform: scale(0.98); }
 .spin-btn:disabled {
-  opacity: 0.5; cursor: not-allowed;
-  box-shadow: none;
-}
-.spin-btn.pulse {
-  animation: btnPulse 2s ease-in-out infinite;
-}
-@keyframes btnPulse {
-  0%, 100% { box-shadow: 0 4px 24px rgba(255,165,0,0.4), 0 0 60px rgba(255,165,0,0.15); }
-  50% { box-shadow: 0 4px 32px rgba(255,165,0,0.7), 0 0 80px rgba(255,165,0,0.3); }
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
 }
 
-#confettiCanvas {
-  position: fixed; inset: 0;
-  pointer-events: none;
-  z-index: 50;
-}
-
-.result-overlay {
-  position: fixed; inset: 0;
-  z-index: 40;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0,0,0,0.7);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-.result-overlay.show {
-  display: flex;
-  animation: fadeIn 0.4s ease-out;
-}
-@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-
-.result-card {
+.cta-hint {
+  font-size: 12px;
+  color: var(--text-2);
   text-align: center;
-  padding: 36px 32px;
-  border-radius: 24px;
-  background: linear-gradient(145deg, rgba(26,16,69,0.95), rgba(10,14,39,0.97));
-  border: 1px solid rgba(255,215,0,0.3);
-  box-shadow: 0 0 80px rgba(255,165,0,0.15);
-  max-width: 340px;
-  width: 90%;
-  animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
-@keyframes popIn {
-  from { opacity: 0; transform: scale(0.7); }
-  to { opacity: 1; transform: scale(1); }
-}
-.result-card .emoji { font-size: 56px; margin-bottom: 12px; }
-.result-card h2 {
-  font-size: 28px; font-weight: 900;
-  background: linear-gradient(135deg, #FFD700, #FFA500);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  margin-bottom: 6px;
-}
-.result-card .tier-amount {
-  font-size: 48px; font-weight: 900;
-  color: #FFD700;
-  text-shadow: 0 0 30px rgba(255,215,0,0.5);
-  margin: 8px 0;
-}
-.result-card p {
-  font-size: 14px;
-  color: rgba(255,255,255,0.7);
-  line-height: 1.5;
-  margin-top: 8px;
-}
-.result-card .cta-note {
-  margin-top: 16px;
-  padding: 10px 16px;
-  background: rgba(255,215,0,0.1);
-  border-radius: 12px;
-  border: 1px solid rgba(255,215,0,0.2);
-  font-size: 13px;
-  color: rgba(255,255,255,0.8);
-}
+
+/* ─── State screens ───────────────────────────────────────────── */
 
 .state-screen {
-  position: fixed; inset: 0;
-  z-index: 60;
+  position: fixed;
+  inset: 0;
+  z-index: 20;
   display: none;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(ellipse at 50% 30%, #1a1045 0%, #0a0e27 55%, #060612 100%);
-  text-align: center;
   padding: 32px;
+  text-align: center;
+  background: var(--bg);
 }
 .state-screen.show { display: flex; }
-.state-screen .icon { font-size: 56px; margin-bottom: 16px; }
-.state-screen h2 { font-size: 22px; font-weight: 800; margin-bottom: 8px; }
-.state-screen p { font-size: 14px; color: rgba(255,255,255,0.6); line-height: 1.6; max-width: 300px; }
+.state-icon {
+  font-size: 56px;
+  margin-bottom: 18px;
+}
+.state-screen h2 {
+  font-size: 22px;
+  font-weight: 700;
+  margin-bottom: 8px;
+  color: var(--text-0);
+}
+.state-screen p {
+  font-size: 14px;
+  color: var(--text-1);
+  line-height: 1.55;
+  max-width: 320px;
+}
 
 .loader {
-  width: 40px; height: 40px;
-  border: 3px solid rgba(255,255,255,0.15);
-  border-top-color: #FFD700;
+  width: 28px;
+  height: 28px;
+  border: 2.5px solid rgba(255, 255, 255, 0.12);
+  border-top-color: var(--accent);
   border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-  margin-bottom: 16px;
+  margin-bottom: 18px;
+  animation: spin 0.7s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* ─── Result modal ────────────────────────────────────────────── */
+
+.result-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(11, 10, 20, 0.85);
+  padding: 24px;
+}
+.result-overlay.show {
+  display: flex;
+  animation: fadeIn 0.25s ease-out;
+}
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+.result-card {
+  width: 100%;
+  max-width: 340px;
+  padding: 32px 24px 24px;
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  text-align: center;
+  animation: cardPop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+@keyframes cardPop {
+  from { opacity: 0; transform: scale(0.92); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+.result-eyebrow {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(255, 45, 110, 0.12);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  margin-bottom: 14px;
+}
+.result-amount {
+  font-size: clamp(56px, 18vw, 76px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--text-0);
+  font-variant-numeric: tabular-nums;
+  margin: 4px 0 12px;
+}
+.result-headline {
+  font-size: 18px;
+  font-weight: 700;
+  margin-bottom: 6px;
+  color: var(--text-0);
+}
+.result-sub {
+  font-size: 14px;
+  color: var(--text-1);
+  line-height: 1.55;
+}
+.result-cta {
+  margin-top: 20px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--text-1);
+}
+.result-cta strong { color: var(--accent); font-weight: 700; }
+
+#confettiCanvas {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loader, .result-overlay, .result-card { animation: none !important; }
+}
 </style>
 </head>
+
 <body>
 
+<!-- Loading -->
 <div class="state-screen show" id="loadingScreen">
   <div class="loader"></div>
-  <p>Loading your raffle wheel...</p>
+  <p>Loading the wheel…</p>
 </div>
 
+<!-- Error -->
 <div class="state-screen" id="errorScreen">
-  <div class="icon">😔</div>
+  <div class="state-icon">😬</div>
   <h2 id="errorTitle">Oops!</h2>
   <p id="errorMsg">Something went wrong.</p>
 </div>
 
+<!-- Already spun -->
 <div class="state-screen" id="alreadySpunScreen">
-  <div class="icon">🎉</div>
-  <h2>Already Spun!</h2>
-  <p id="alreadySpunMsg">You already spun the wheel. Check your WhatsApp for your reward!</p>
+  <div class="state-icon">✨</div>
+  <h2>Already spun</h2>
+  <p id="alreadySpunMsg">You've already taken your spin. Head back to WhatsApp to claim your reward.</p>
 </div>
 
-<div class="stars" id="starsContainer"></div>
-
+<!-- Header -->
 <div class="header" id="mainUI" style="display:none;">
-  <div class="logo">DashBot</div>
-  <h1>Workers' Day Raffle 🎰</h1>
-  <div class="subtitle">Spin the wheel and win airtime or data!</div>
+  <div class="brand"><span class="dot"></span> DashBot</div>
+  <h1 class="title">Workers' Day Raffle</h1>
+  <p class="subtitle">Tap to spin and reveal your prize</p>
 </div>
 
-<div class="wheel-stage" id="wheelStage" style="display:none;">
-  <div class="wheel-wrapper">
-    <div class="pointer"></div>
-    <div class="wheel-canvas-wrap" id="wheelWrap">
-      <canvas id="wheelCanvas" width="760" height="760"></canvas>
+<!-- Wheel -->
+<div class="stage" id="stage" style="display:none;">
+  <div class="wheel-wrap">
+    <div class="wheel-frame" id="wheelFrame">
+      <canvas id="wheelCanvas" width="800" height="800"></canvas>
     </div>
-    <div class="center-hub"><span>SPIN</span></div>
+    <div class="pointer" aria-hidden="true">
+      <svg viewBox="0 0 28 36" xmlns="http://www.w3.org/2000/svg">
+        <path d="M14 36 L2 4 Q14 -2 26 4 Z" fill="#ffffff" stroke="#1a1827" stroke-width="1.5"/>
+      </svg>
+    </div>
+    <button class="hub" id="hubBtn" aria-label="Spin">SPIN</button>
   </div>
 </div>
 
-<button class="spin-btn pulse" id="spinBtn" style="display:none;">🎰 Spin!</button>
+<!-- CTA -->
+<div class="cta-wrap" id="ctaWrap" style="display:none;">
+  <button class="spin-btn" id="spinBtn">Spin to Win</button>
+  <div class="cta-hint">One spin per raffle</div>
+</div>
 
+<!-- Result -->
 <div class="result-overlay" id="resultOverlay">
   <div class="result-card">
-    <div class="emoji">🎉</div>
-    <h2>You Won!</h2>
-    <div class="tier-amount" id="resultAmount">₦200</div>
-    <p>Your Workers' Day reward has been unlocked!</p>
-    <div class="cta-note">
-      Head back to WhatsApp to claim your <strong>airtime</strong> or <strong>data</strong> 🚀
+    <div class="result-eyebrow">You won</div>
+    <div class="result-amount" id="resultAmount">₦0</div>
+    <h2 class="result-headline" id="resultHeadline">Reward unlocked</h2>
+    <p class="result-sub" id="resultSub">
+      Your Workers' Day prize is locked in. Head back to WhatsApp to claim airtime or data.
+    </p>
+    <div class="result-cta">
+      Reply on WhatsApp: <strong>airtime</strong> or <strong>data</strong>
     </div>
   </div>
 </div>
 
-<canvas id="confettiCanvas"></canvas>
+<canvas id="confettiCanvas" aria-hidden="true"></canvas>
 
 <script>
-const SEGMENTS = [
-  { label: '₦100', amount: 100, color: '#FF6B6B', accent: '#ff8787' },
-  { label: '₦300', amount: 300, color: '#4ECDC4', accent: '#6ee0d8' },
-  { label: '₦100', amount: 100, color: '#FFE66D', accent: '#fff09b' },
-  { label: '₦200', amount: 200, color: '#A78BFA', accent: '#c4b5fd' },
-  { label: '₦500', amount: 500, color: '#F59E0B', accent: '#fbbf24' },
-  { label: '₦100', amount: 100, color: '#34D399', accent: '#6ee7b7' },
-  { label: '₦300', amount: 300, color: '#60A5FA', accent: '#93c5fd' },
-  { label: '₦200', amount: 200, color: '#F472B6', accent: '#f9a8d4' },
-];
+'use strict';
 
-const NUM_SEGMENTS = SEGMENTS.length;
-const ARC_DEG = 360 / NUM_SEGMENTS;
+(function () {
+  // Must mirror backend _SPIN_SEGMENTS in webhook.py
+  // Solid colors per tier — no gradients.
+  const TIER_COLORS = {
+    100: '#ff2d6e', // pink
+    200: '#6c5ce7', // purple
+    300: '#00d4ff', // cyan
+    500: '#ffd23f', // gold
+  };
+  const SEGMENTS = [
+    { amount: 100 },
+    { amount: 300 },
+    { amount: 100 },
+    { amount: 200 },
+    { amount: 500 },
+    { amount: 100 },
+    { amount: 300 },
+    { amount: 200 },
+  ].map(s => ({ ...s, color: TIER_COLORS[s.amount] }));
 
-const canvas = document.getElementById('wheelCanvas');
-const ctx = canvas.getContext('2d');
-const wheelWrap = document.getElementById('wheelWrap');
-const spinBtn = document.getElementById('spinBtn');
-const resultOverlay = document.getElementById('resultOverlay');
-const resultAmount = document.getElementById('resultAmount');
-const loadingScreen = document.getElementById('loadingScreen');
-const errorScreen = document.getElementById('errorScreen');
-const alreadySpunScreen = document.getElementById('alreadySpunScreen');
-const mainUI = document.getElementById('mainUI');
-const wheelStage = document.getElementById('wheelStage');
+  const NUM_SEGMENTS = SEGMENTS.length;
+  const ARC_DEG = 360 / NUM_SEGMENTS;
+  // Match webhook.py SPIN_REVEAL_DELAY_SECONDS so the WhatsApp text lands
+  // right as the win modal appears.
+  const SPIN_DURATION_S = 5.5;
+  const REVEAL_DELAY_MS = 200;
 
-let isSpinning = false;
-let token = '';
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('wheelCanvas');
+  const ctx = canvas.getContext('2d');
+  const wheelFrame = $('wheelFrame');
+  const spinBtn = $('spinBtn');
+  const hubBtn = $('hubBtn');
+  const resultOverlay = $('resultOverlay');
+  const resultAmount = $('resultAmount');
+  const resultHeadline = $('resultHeadline');
+  const resultSub = $('resultSub');
+  const loadingScreen = $('loadingScreen');
+  const errorScreen = $('errorScreen');
+  const alreadySpunScreen = $('alreadySpunScreen');
+  const mainUI = $('mainUI');
+  const stage = $('stage');
+  const ctaWrap = $('ctaWrap');
+  const pointerEl = document.querySelector('.pointer');
 
-// Token comes from the URL path: /spin/{token}
-function parseTokenFromPath() {
-  const m = window.location.pathname.match(/\/spin\/([^\/?#]+)/);
-  return m ? decodeURIComponent(m[1]) : '';
-}
+  let isSpinning = false;
+  let token = '';
 
-(function createStars() {
-  const container = document.getElementById('starsContainer');
-  for (let i = 0; i < 60; i++) {
-    const star = document.createElement('div');
-    star.className = 'star';
-    star.style.left = Math.random() * 100 + '%';
-    star.style.top = Math.random() * 100 + '%';
-    star.style.setProperty('--d', (2 + Math.random() * 4) + 's');
-    star.style.setProperty('--o', (0.3 + Math.random() * 0.5).toFixed(2));
-    star.style.animationDelay = (Math.random() * 4) + 's';
-    star.style.width = star.style.height = (1 + Math.random() * 2) + 'px';
-    container.appendChild(star);
-  }
-})();
+  const haptic = (pattern) => {
+    if (navigator.vibrate) {
+      try { navigator.vibrate(pattern); } catch (_) {}
+    }
+  };
 
-function drawWheel() {
-  const size = canvas.width;
-  const cx = size / 2;
-  const cy = size / 2;
-  const radius = size / 2 - 12;
-  const arcRad = (2 * Math.PI) / NUM_SEGMENTS;
-  const startOffset = -Math.PI / 2;
+  const parseTokenFromPath = () => {
+    const m = window.location.pathname.match(/\/spin\/([^\/?#]+)/);
+    return m ? decodeURIComponent(m[1]) : '';
+  };
 
-  ctx.clearRect(0, 0, size, size);
+  const tierMessage = (tier) => {
+    if (tier >= 500) return 'Top tier — you really won big.';
+    if (tier >= 300) return 'Solid win — go claim it.';
+    if (tier >= 200) return 'Nice one — your prize is ready.';
+    return 'You won — every win counts.';
+  };
 
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius + 8, 0, 2 * Math.PI);
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = '#B8860B';
-  ctx.stroke();
+  // ─── Wheel rendering (HiDPI-aware, no gradients) ──────────────
+  function drawWheel() {
+    const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
+    const cssSize = wheelFrame.clientWidth || 320;
+    canvas.width = cssSize * dpr;
+    canvas.height = cssSize * dpr;
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  for (let i = 0; i < NUM_SEGMENTS; i++) {
-    const seg = SEGMENTS[i];
-    const from = startOffset + i * arcRad;
-    const to = startOffset + (i + 1) * arcRad;
+    const size = cssSize;
+    const cx = size / 2;
+    const cy = size / 2;
+    const radius = size / 2 - 6;
+    const arcRad = (2 * Math.PI) / NUM_SEGMENTS;
+    const startOffset = -Math.PI / 2;
 
-    const grad = ctx.createRadialGradient(cx, cy, radius * 0.15, cx, cy, radius);
-    grad.addColorStop(0, seg.accent);
-    grad.addColorStop(1, seg.color);
+    ctx.clearRect(0, 0, size, size);
 
+    for (let i = 0; i < NUM_SEGMENTS; i++) {
+      const seg = SEGMENTS[i];
+      const from = startOffset + i * arcRad;
+      const to = startOffset + (i + 1) * arcRad;
+      const mid = from + arcRad / 2;
+
+      // Solid segment fill
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, radius, from, to);
+      ctx.closePath();
+      ctx.fillStyle = seg.color;
+      ctx.fill();
+
+      // Thin separator line between segments
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.stroke();
+
+      // Label
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(mid);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 26px Inter, sans-serif';
+      ctx.fillText(`₦${seg.amount}`, radius * 0.62, 0);
+      ctx.restore();
+    }
+
+    // Subtle outer ring
     ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.arc(cx, cy, radius, from, to);
-    ctx.closePath();
-    ctx.fillStyle = grad;
-    ctx.fill();
-
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+    ctx.arc(cx, cy, radius, 0, 2 * Math.PI);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
     ctx.stroke();
-
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(from + arcRad / 2);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = 'bold 36px Inter, sans-serif';
-    ctx.fillStyle = '#fff';
-    ctx.shadowColor = 'rgba(0,0,0,0.5)';
-    ctx.shadowBlur = 6;
-    ctx.fillText(seg.label, radius * 0.62, 0);
-    ctx.shadowBlur = 0;
-    ctx.restore();
-
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(from + arcRad / 2);
-    ctx.beginPath();
-    ctx.arc(radius * 0.88, 0, 5, 0, 2 * Math.PI);
-    ctx.fillStyle = 'rgba(255,255,255,0.45)';
-    ctx.fill();
-    ctx.restore();
   }
 
-  const innerGrad = ctx.createRadialGradient(cx, cy, 30, cx, cy, 55);
-  innerGrad.addColorStop(0, 'rgba(10,14,39,0)');
-  innerGrad.addColorStop(1, 'rgba(10,14,39,0.3)');
-  ctx.beginPath();
-  ctx.arc(cx, cy, 55, 0, 2 * Math.PI);
-  ctx.fillStyle = innerGrad;
-  ctx.fill();
-}
+  // ─── Spin animation ───────────────────────────────────────────
+  function spinToSegment(segmentIndex, onComplete) {
+    const targetCenter = segmentIndex * ARC_DEG + ARC_DEG / 2;
+    const jitter = (Math.random() - 0.5) * (ARC_DEG * 0.55);
+    const fullSpins = 360 * (5 + Math.floor(Math.random() * 3));
+    const totalRotation = fullSpins + (360 - targetCenter) + jitter;
 
-function getSegmentIndicesForTier(tier) {
-  const indices = [];
-  SEGMENTS.forEach((seg, i) => { if (seg.amount === tier) indices.push(i); });
-  return indices;
-}
-
-function spinToSegment(segmentIndex) {
-  const targetCenter = segmentIndex * ARC_DEG + ARC_DEG / 2;
-  const jitter = (Math.random() - 0.5) * (ARC_DEG * 0.6);
-  const fullSpins = 360 * (5 + Math.floor(Math.random() * 3));
-  const totalRotation = fullSpins + (360 - targetCenter) + jitter;
-
-  wheelWrap.classList.add('spinning');
-  wheelWrap.style.transform = `rotate(${totalRotation}deg)`;
-}
-
-async function validateToken() {
-  token = parseTokenFromPath();
-
-  if (!token) {
-    showError('Invalid Link', 'This spin link is missing a token. Go back to WhatsApp to get a new one!');
-    return;
+    if (window.gsap) {
+      let lastSegment = -1;
+      gsap.to(wheelFrame, {
+        rotation: totalRotation,
+        duration: SPIN_DURATION_S,
+        ease: 'expo.out',
+        onUpdate() {
+          const r = gsap.getProperty(wheelFrame, 'rotation');
+          const seg = Math.floor(((360 - (r % 360)) % 360) / ARC_DEG);
+          if (seg !== lastSegment) {
+            lastSegment = seg;
+            gsap.fromTo(
+              pointerEl,
+              { y: -3 },
+              { y: 0, duration: 0.1, ease: 'power2.out', overwrite: true }
+            );
+          }
+        },
+        onComplete,
+      });
+    } else {
+      wheelFrame.style.transition = 'transform 5.5s cubic-bezier(0.12, 0.75, 0.15, 1.0)';
+      wheelFrame.style.transform = `rotate(${totalRotation}deg)`;
+      setTimeout(onComplete, SPIN_DURATION_S * 1000);
+    }
   }
 
-  try {
-    const res = await fetch(`/api/spin/${encodeURIComponent(token)}/status`);
-    const data = await res.json();
+  // ─── Confetti ─────────────────────────────────────────────────
+  function burstConfetti(tier) {
+    if (!window.confetti) return;
+    const colors = ['#ff2d6e', '#6c5ce7', '#00d4ff', '#ffd23f', '#ffffff'];
+    const count = tier >= 500 ? 140 : tier >= 300 ? 110 : 90;
 
-    if (!res.ok || !data.valid) {
-      if (data && data.already_spun) {
-        showAlreadySpun(data.tier);
-      } else {
-        showError('Link Expired', 'This spin link has expired or is invalid. Send another tribute on WhatsApp to get a new one!');
-      }
+    window.confetti({
+      particleCount: count,
+      spread: 70,
+      startVelocity: 45,
+      origin: { y: 0.55 },
+      colors,
+      disableForReducedMotion: true,
+    });
+  }
+
+  // ─── Tier counter ─────────────────────────────────────────────
+  function animateAmount(target) {
+    if (!window.gsap) {
+      resultAmount.textContent = `₦${target.toLocaleString()}`;
+      return;
+    }
+    const obj = { v: 0 };
+    gsap.to(obj, {
+      v: target,
+      duration: 0.9,
+      ease: 'power2.out',
+      onUpdate() {
+        resultAmount.textContent = `₦${Math.round(obj.v).toLocaleString()}`;
+      },
+    });
+  }
+
+  // ─── State helpers ────────────────────────────────────────────
+  function showWheel() {
+    loadingScreen.classList.remove('show');
+    errorScreen.classList.remove('show');
+    alreadySpunScreen.classList.remove('show');
+    mainUI.style.display = '';
+    stage.style.display = '';
+    ctaWrap.style.display = '';
+    requestAnimationFrame(drawWheel);
+  }
+
+  function showError(title, msg) {
+    loadingScreen.classList.remove('show');
+    $('errorTitle').textContent = title;
+    $('errorMsg').textContent = msg;
+    errorScreen.classList.add('show');
+  }
+
+  function showAlreadySpun(tier) {
+    loadingScreen.classList.remove('show');
+    if (tier) {
+      $('alreadySpunMsg').textContent =
+        `You already won ₦${tier.toLocaleString()}. Head back to WhatsApp to claim your airtime or data.`;
+    }
+    alreadySpunScreen.classList.add('show');
+  }
+
+  // ─── Token validation ─────────────────────────────────────────
+  async function validateToken() {
+    token = parseTokenFromPath();
+    if (!token) {
+      showError('Invalid link', 'This spin link is missing a token. Go back to WhatsApp to get a new one.');
       return;
     }
 
-    showWheel();
-
-  } catch (err) {
-    console.error('Token validation error:', err);
-    showError('Connection Error', 'Could not reach the server. Check your internet and try again!');
-  }
-}
-
-function showWheel() {
-  loadingScreen.classList.remove('show');
-  errorScreen.classList.remove('show');
-  alreadySpunScreen.classList.remove('show');
-  mainUI.style.display = '';
-  wheelStage.style.display = '';
-  spinBtn.style.display = '';
-}
-
-function showError(title, msg) {
-  loadingScreen.classList.remove('show');
-  document.getElementById('errorTitle').textContent = title;
-  document.getElementById('errorMsg').textContent = msg;
-  errorScreen.classList.add('show');
-}
-
-function showAlreadySpun(tier) {
-  loadingScreen.classList.remove('show');
-  if (tier) {
-    document.getElementById('alreadySpunMsg').textContent =
-      `You already spun the wheel and won ₦${tier.toLocaleString()}! Check your WhatsApp to claim your airtime or data.`;
-  }
-  alreadySpunScreen.classList.add('show');
-}
-
-const confettiCanvas = document.getElementById('confettiCanvas');
-const cCtx = confettiCanvas.getContext('2d');
-let particles = [];
-let confettiRunning = false;
-
-function resizeConfetti() {
-  confettiCanvas.width = window.innerWidth;
-  confettiCanvas.height = window.innerHeight;
-}
-window.addEventListener('resize', resizeConfetti);
-resizeConfetti();
-
-const CONFETTI_COLORS = [
-  '#FFD700', '#FF6B6B', '#4ECDC4', '#A78BFA', '#F59E0B',
-  '#34D399', '#60A5FA', '#F472B6', '#FFE66D', '#fff',
-];
-
-function burstConfetti() {
-  particles = [];
-  const cx = confettiCanvas.width / 2;
-  const cy = confettiCanvas.height * 0.45;
-
-  for (let i = 0; i < 200; i++) {
-    const angle = Math.random() * Math.PI * 2;
-    const speed = 4 + Math.random() * 12;
-    particles.push({
-      x: cx, y: cy,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed - 4,
-      size: 4 + Math.random() * 6,
-      color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
-      rotation: Math.random() * 360,
-      rotSpeed: (Math.random() - 0.5) * 12,
-      life: 1,
-      decay: 0.006 + Math.random() * 0.008,
-      shape: Math.random() > 0.5 ? 'rect' : 'circle',
-    });
-  }
-  if (!confettiRunning) {
-    confettiRunning = true;
-    animateConfetti();
-  }
-}
-
-function animateConfetti() {
-  cCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
-
-  particles = particles.filter(p => p.life > 0);
-
-  for (const p of particles) {
-    p.x += p.vx;
-    p.y += p.vy;
-    p.vy += 0.15;
-    p.vx *= 0.99;
-    p.rotation += p.rotSpeed;
-    p.life -= p.decay;
-
-    cCtx.save();
-    cCtx.translate(p.x, p.y);
-    cCtx.rotate((p.rotation * Math.PI) / 180);
-    cCtx.globalAlpha = Math.max(0, p.life);
-    cCtx.fillStyle = p.color;
-
-    if (p.shape === 'rect') {
-      cCtx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
-    } else {
-      cCtx.beginPath();
-      cCtx.arc(0, 0, p.size / 2, 0, Math.PI * 2);
-      cCtx.fill();
-    }
-    cCtx.restore();
-  }
-
-  if (particles.length > 0) {
-    requestAnimationFrame(animateConfetti);
-  } else {
-    confettiRunning = false;
-  }
-}
-
-async function handleSpin() {
-  if (isSpinning) return;
-  isSpinning = true;
-  spinBtn.disabled = true;
-  spinBtn.classList.remove('pulse');
-  spinBtn.textContent = 'Spinning...';
-
-  try {
-    const res = await fetch(`/api/spin/${encodeURIComponent(token)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-    });
-
-    if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      if (res.status === 409) {
-        showAlreadySpun(errData.tier);
+    try {
+      const res = await fetch(`/api/spin/${encodeURIComponent(token)}/status`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.valid) {
+        if (data && data.already_spun) {
+          showAlreadySpun(data.tier);
+        } else {
+          showError('Link expired', 'This spin link has expired or is invalid. Send another tribute on WhatsApp to get a new one.');
+        }
         return;
       }
-      throw new Error(errData.detail || 'Spin failed');
+      showWheel();
+    } catch (err) {
+      console.error('Status check failed:', err);
+      showError('Connection issue', 'We could not reach the server. Check your internet and try again.');
     }
-
-    const data = await res.json();
-    const tier = data.tier;
-
-    // Server picks the segment so animation matches the authoritative result.
-    let segIdx = data.segment_index;
-    if (typeof segIdx !== 'number') {
-      const matching = getSegmentIndicesForTier(tier);
-      segIdx = matching[Math.floor(Math.random() * matching.length)];
-    }
-
-    spinToSegment(segIdx);
-
-    setTimeout(() => {
-      resultAmount.textContent = `₦${tier.toLocaleString()}`;
-      resultOverlay.classList.add('show');
-      burstConfetti();
-    }, 5700);
-
-  } catch (err) {
-    console.error('Spin error:', err);
-    showError('Spin Failed', err.message || 'Something went wrong. Head back to WhatsApp and try again!');
   }
-}
 
-drawWheel();
-spinBtn.addEventListener('click', handleSpin);
-document.querySelector('.center-hub').addEventListener('click', () => {
-  if (!isSpinning) spinBtn.click();
-});
+  // ─── Spin handler ─────────────────────────────────────────────
+  async function handleSpin() {
+    if (isSpinning) return;
+    isSpinning = true;
+    spinBtn.disabled = true;
+    hubBtn.disabled = true;
+    spinBtn.textContent = 'Spinning…';
+    haptic(40);
 
-validateToken();
+    try {
+      const res = await fetch(`/api/spin/${encodeURIComponent(token)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        if (res.status === 409) {
+          showAlreadySpun(err.tier);
+          return;
+        }
+        throw new Error(err.detail || `Spin failed (${res.status})`);
+      }
+
+      const data = await res.json();
+      const tier = data.tier;
+      let segIdx = data.segment_index;
+      if (typeof segIdx !== 'number') {
+        const matching = SEGMENTS
+          .map((s, i) => (s.amount === tier ? i : -1))
+          .filter((i) => i >= 0);
+        segIdx = matching[Math.floor(Math.random() * matching.length)];
+      }
+
+      spinToSegment(segIdx, () => {
+        resultHeadline.textContent = tierMessage(tier);
+        resultSub.textContent =
+          `Your prize is locked in. Reply to DashBot on WhatsApp with airtime or data to claim up to ₦${tier.toLocaleString()}.`;
+
+        setTimeout(() => {
+          resultOverlay.classList.add('show');
+          animateAmount(tier);
+          burstConfetti(tier);
+          haptic([60, 40, 80]);
+        }, REVEAL_DELAY_MS);
+      });
+    } catch (err) {
+      console.error('Spin error:', err);
+      showError('Spin failed', err.message || 'Something went wrong. Head back to WhatsApp and try again.');
+      isSpinning = false;
+      spinBtn.disabled = false;
+      hubBtn.disabled = false;
+      spinBtn.textContent = 'Spin to Win';
+    }
+  }
+
+  function init() {
+    drawWheel();
+    window.addEventListener('resize', drawWheel);
+    spinBtn.addEventListener('click', handleSpin);
+    hubBtn.addEventListener('click', handleSpin);
+    validateToken();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
 </script>
 </body>
 </html>

@@ -296,8 +296,7 @@ CONFUSED_RESPONSE = (
 )
 
 MISSING_PHONE = (
-    "Who I wan send am give? 😂\n\n"
-    'Try like: "Send {amount} {network} airtime to 08012345678"'
+    "What's the number to send to?\n\n"
 )
 
 MISSING_NETWORK = (
@@ -1033,6 +1032,15 @@ async def _save_purchase_context(wa_phone: str, payload: dict[str, Any]) -> None
         pass
 
 
+async def _clear_purchase_context(wa_phone: str) -> None:
+    if not redis_client:
+        return
+    try:
+        await redis_client.delete(f"purchase_ctx:{wa_phone}")
+    except Exception:
+        pass
+
+
 async def _get_money_request_context(wa_phone: str) -> dict[str, Any]:
     if not redis_client:
         return {}
@@ -1067,6 +1075,17 @@ async def _clear_money_request_context(wa_phone: str) -> None:
         await redis_client.delete(f"money_req:{wa_phone}")
     except Exception:
         pass
+
+
+async def _clear_user_session_context(wa_phone: str) -> None:
+    if not redis_client:
+        return
+    with suppress(Exception):
+        await redis_client.delete(
+            f"purchase_ctx:{wa_phone}",
+            f"money_req:{wa_phone}",
+            f"convo:{wa_phone}",
+        )
 
 
 _TRIBUTE_HOWTO_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -1678,6 +1697,7 @@ async def handle_message(
 
             # 3. Clear Redis idempotency keys for this user
             if redis_client:
+                await _clear_user_session_context(sender_phone)
                 pattern = f"whatsapp:*:{sender_phone}*"
                 keys = await redis_client.keys(pattern)
                 if keys:
@@ -1720,48 +1740,53 @@ async def handle_message(
         text[:80],
     )
 
+    # Once a gift is claimed, the normal reward flow is over for everyone.
+    # Admins can still use /delete_user above to reset themselves explicitly.
+    if gift_claimed:
+        if _is_gratitude_message(text):
+            logger.info("Gratitude guardrail hit for claimed user %s", sender_phone)
+            return random.choice(THANKS_AFTER_CLAIM_RESPONSES)
+        return GIFT_ALREADY_CLAIMED
+
     # 4a. Deterministic guardrails for questions the LLM frequently
     # mis-buckets as "greeting" (see logs around 11:39 and 11:40).
     # These run before the universal greeting branch so the bot answers
     # the actual question instead of repeating the welcome line.
-    if not (gift_claimed and not is_admin):
-        if _is_tribute_howto_question(text):
-            logger.info("Tribute how-to guardrail hit for %s", sender_phone)
-            if reward_tier:
-                return TRIBUTE_HOWTO_QUALIFIED_RESPONSE
-            return TRIBUTE_HOWTO_RESPONSE
+    if _is_tribute_howto_question(text):
+        logger.info("Tribute how-to guardrail hit for %s", sender_phone)
+        if reward_tier:
+            return TRIBUTE_HOWTO_QUALIFIED_RESPONSE
+        return TRIBUTE_HOWTO_RESPONSE
 
-        if _is_legit_question(text):
-            logger.info("Legit-question guardrail hit for %s", sender_phone)
-            if reward_tier:
-                return LEGIT_REASSURANCE_QUALIFIED_RESPONSE
-            return LEGIT_REASSURANCE_RESPONSE
+    if _is_legit_question(text):
+        logger.info("Legit-question guardrail hit for %s", sender_phone)
+        if reward_tier:
+            return LEGIT_REASSURANCE_QUALIFIED_RESPONSE
+        return LEGIT_REASSURANCE_RESPONSE
 
-        # Pushback like "but you never asked if it was airtime or data i
-        # want na" keeps getting bucketed as money_request by the LLM.
-        # Apologise and ask which product instead of running the prank.
-        if reward_tier and _is_product_clarification_complaint(text):
-            logger.info(
-                "Product clarification complaint guardrail hit for %s",
-                sender_phone,
-            )
-            with suppress(Exception):
-                await _clear_money_request_context(sender_phone)
-            return PRODUCT_CLARIFICATION_RECOVERY
+    # Pushback like "but you never asked if it was airtime or data i
+    # want na" keeps getting bucketed as money_request by the LLM.
+    # Apologise and ask which product instead of running the prank.
+    if reward_tier and _is_product_clarification_complaint(text):
+        logger.info(
+            "Product clarification complaint guardrail hit for %s",
+            sender_phone,
+        )
+        with suppress(Exception):
+            await _clear_money_request_context(sender_phone)
+        return PRODUCT_CLARIFICATION_RECOVERY
 
     # A simple "thanks" / "thank you" after a successful delivery currently
     # falls into the off_topic bucket and gets the dismissive
     # "Lol we don't do that here" copy. That's a terrible last impression
     # right after the bot just paid out a reward. Acknowledge gratitude
     # warmly when the user has either unlocked a tier or already claimed.
-    if (gift_claimed or reward_tier) and _is_gratitude_message(text):
+    if reward_tier and _is_gratitude_message(text):
         logger.info("Gratitude guardrail hit for %s", sender_phone)
         return random.choice(THANKS_AFTER_CLAIM_RESPONSES)
 
     # 4b. Handle universal intents (work regardless of user state)
     if parsed.intent == "greeting":
-        if gift_claimed and not is_admin:
-            return _greet(name, GIFT_ALREADY_CLAIMED)
         if reward_tier:
             return _greet(name, GREETING_QUALIFIED)
         return _greet(name, GREETING_NEW_USER)
@@ -1836,8 +1861,8 @@ async def handle_message(
     if not giveaway_active:
         return GIVEAWAY_PAUSED
 
-    # 6. User has already claimed their gift (admins bypass this)
-    if gift_claimed and not is_admin:
+    # 6. User has already claimed their gift
+    if gift_claimed:
         return GIFT_ALREADY_CLAIMED
 
     # 7. User has NOT unlocked a reward tier: must send a fire tribute
@@ -1999,10 +2024,11 @@ async def handle_worker_tribute(
 
             await whatsapp_client.send_cta_url_message(
                 to_phone_number=sender_phone,
-                header_text="Time to Spin! 🎡\n\n",
+                header_text="Time to Spin! 🎡",
                 body_text=(
                     "Tap below to spin the raffle wheel and reveal "
-                    "what you've won."
+                    "what you've won.\n\n"
+                    "One tap. One spin. Good luck 🍀"
                 ),
                 button_text="Spin to Win!",
                 url=spin_url,
@@ -2079,23 +2105,27 @@ async def handle_airtime_purchase(
     if not vtu_service or not config_store or not user_store:
         return random.choice(VTU_ERROR_RESPONSES)
 
-    if purchase_context:
-        parsed = _apply_airtime_context_hints(parsed, text, purchase_context)
+    current_has_purchase_signal = _has_purchase_signal(text)
+    bare_airtime_request = _has_explicit_airtime_keyword(text) and not current_has_purchase_signal
+    effective_purchase_context = None if bare_airtime_request else purchase_context
+
+    if effective_purchase_context:
+        parsed = _apply_airtime_context_hints(parsed, text, effective_purchase_context)
 
     # Same bare-product guard as data: if the user only typed "airtime"
     # (or "i want airtime", "send me airtime", etc.) with no digit and no
     # network keyword, drop any LLM-filled amount that came from the
     # reward-tier context so the bot asks instead of auto-delivering.
     ctx_backs_amount = bool(
-        purchase_context
-        and purchase_context.get("kind") == "airtime"
-        and isinstance(purchase_context.get("amount"), (int, float))
-        and float(purchase_context["amount"]) == parsed.amount
+        effective_purchase_context
+        and effective_purchase_context.get("kind") == "airtime"
+        and isinstance(effective_purchase_context.get("amount"), (int, float))
+        and float(effective_purchase_context["amount"]) == parsed.amount
     )
     if (
         parsed.amount is not None
         and not ctx_backs_amount
-        and not _has_purchase_signal(text)
+        and not current_has_purchase_signal
     ):
         logger.info(
             "Bare-product guard dropped airtime amount=%s for %s (text=%r)",
@@ -2133,7 +2163,19 @@ async def handle_airtime_purchase(
     if amount < 50:
         return "Minimum airtime is \u20a650 sha!"
 
-    phone = parsed.phone or sender_phone
+    phone = parsed.phone
+    if (
+        not phone
+        and effective_purchase_context
+        and effective_purchase_context.get("kind") == "airtime"
+        and isinstance(effective_purchase_context.get("phone"), str)
+    ):
+        phone = effective_purchase_context["phone"]
+    if not phone:
+        return MISSING_PHONE.format(
+            amount=f"\u20a6{int(amount)}", network=parsed.network or "MTN", data="1GB"
+        )
+
     phone = normalize_phone_number(phone)
     if not validate_phone_number(phone):
         return MISSING_PHONE.format(
@@ -2221,6 +2263,8 @@ async def handle_airtime_purchase(
         if from_cache:
             with suppress(Exception):
                 await user_store.finalize_gift_claim(user_id)
+            with suppress(Exception):
+                await _clear_purchase_context(sender_phone)
             return (
                 f"This airtime was already sent! ✅\n"
                 f"\u20a6{amount:,.0f} {network.upper()} to {delivery_phone}"
@@ -2230,6 +2274,8 @@ async def handle_airtime_purchase(
             await config_store.increment_spent(amount)
         with suppress(Exception):
             await user_store.finalize_gift_claim(user_id)
+        with suppress(Exception):
+            await _clear_purchase_context(sender_phone)
 
         await _send_win_card_image(
             sender_phone=sender_phone,
@@ -2273,8 +2319,12 @@ async def handle_data_purchase(
     if not vtu_service or not plans_cache or not config_store or not user_store:
         return random.choice(VTU_ERROR_RESPONSES)
 
-    if purchase_context:
-        parsed = _apply_data_context_hints(parsed, text, purchase_context)
+    current_has_purchase_signal = _has_purchase_signal(text)
+    bare_data_request = _has_explicit_data_keyword(text) and not current_has_purchase_signal
+    effective_purchase_context = None if bare_data_request else purchase_context
+
+    if effective_purchase_context:
+        parsed = _apply_data_context_hints(parsed, text, effective_purchase_context)
 
     _bare = text.strip().lower()
     _bare_networks = {"mtn", "glo", "airtel", "9mobile", "etisalat", "9mob"}
@@ -2291,8 +2341,8 @@ async def handle_data_purchase(
     # immediately, never asking for plan/network/phone.
     # Trust the size only if the user wrote it with a unit somewhere
     # recently, OR the saved purchase_context already locked it in.
-    ctx_kind = (purchase_context or {}).get("kind")
-    ctx_size = (purchase_context or {}).get("data_size_mb")
+    ctx_kind = (effective_purchase_context or {}).get("kind")
+    ctx_size = (effective_purchase_context or {}).get("data_size_mb")
     ctx_backs_size = (
         ctx_kind == "data"
         and isinstance(ctx_size, int)
@@ -2316,7 +2366,7 @@ async def handle_data_purchase(
     # deliver against. Don't let the LLM bypass the question flow with
     # values it pulled out of the reward-tier context.
     if (
-        not _has_purchase_signal(text)
+        not current_has_purchase_signal
         and not ctx_backs_size
         and parsed.data_size_mb is not None
     ):
@@ -2365,7 +2415,19 @@ async def handle_data_purchase(
 
     target_mb = parsed.data_size_mb
 
-    phone = parsed.phone or sender_phone
+    phone = parsed.phone
+    if (
+        not phone
+        and effective_purchase_context
+        and effective_purchase_context.get("kind") == "data"
+        and isinstance(effective_purchase_context.get("phone"), str)
+    ):
+        phone = effective_purchase_context["phone"]
+    if not phone:
+        return MISSING_PHONE.format(
+            amount="", network=parsed.network or "MTN", data=f"{target_mb}MB"
+        )
+
     phone = normalize_phone_number(phone)
     if not validate_phone_number(phone):
         return MISSING_PHONE.format(
@@ -2533,6 +2595,8 @@ async def handle_data_purchase(
         if from_cache:
             with suppress(Exception):
                 await user_store.finalize_gift_claim(user_id)
+            with suppress(Exception):
+                await _clear_purchase_context(sender_phone)
             return (
                 f"This data was already sent! ✅\n"
                 f"{selected.label} {network.upper()} to {delivery_phone}"
@@ -2542,6 +2606,8 @@ async def handle_data_purchase(
             await config_store.increment_spent(selected.amount)
         with suppress(Exception):
             await user_store.finalize_gift_claim(user_id)
+        with suppress(Exception):
+            await _clear_purchase_context(sender_phone)
 
         data_label = (
             selected.data_amount_display
