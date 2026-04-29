@@ -297,6 +297,39 @@ class GiveawayEngine:
         return random.choice(responses)
 
     @staticmethod
+    def get_post_spin_celebration(
+        tier_amount: int,
+        display_name: Optional[str] = None,
+    ) -> str:
+        """Celebrate a confirmed tier win after the wheel has landed.
+
+        Distinct from ``get_reward_unlock_response``: that one is the pre-spin
+        tribute acknowledgement and doesn't know the tier yet. This one is
+        sent *after* the user has seen the wheel land on a specific amount,
+        so it must (a) name the tier, (b) keep the tier as the cap, and
+        (c) tell the user how to claim.
+        """
+        first = display_name.split()[0] if display_name else None
+        name_bit = f"{first}, your" if first else "Your"
+        amount = f"₦{tier_amount:,}"
+
+        responses = [
+            (
+                f"{amount} LOCKED IN! 🎉\n\n"
+                f"{name_bit} raffle came through. Pick airtime or data and tell me the network and number to send to 😏"
+            ),
+            # (
+            #     f"You won {amount}! 🔥\n\n"
+            #     f"{name_bit} reward is locked in. Pick airtime or data and tell me the network and number to send to 😏"
+            # ),
+            (
+                f"The wheel said {amount} and the wheel doesn't lie! 🎡\n\n"
+                f"{name_bit} airtime/data of up to {amount} is ready. Tell me the network and number to send to 😏"
+            ),
+        ]
+        return random.choice(responses)
+
+    @staticmethod
     def get_all_tiers_gone_response() -> str:
         """Response when all reward tiers are depleted."""
         return (

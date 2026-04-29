@@ -28,6 +28,8 @@ class WhatsAppConfig:
     WEBHOOK_VERIFY_TOKEN = os.getenv("WHATSAPP_WEBHOOK_VERIFY_TOKEN", "birthday_giveaway_verify").strip()
     API_VERSION = os.getenv("WHATSAPP_API_VERSION", "v24.0").strip()
     APP_SECRET = os.getenv("WHATSAPP_APP_SECRET", "").strip()
+    SPIN_WHEEL_FLOW_ID = os.getenv("WHATSAPP_SPIN_WHEEL_FLOW_ID", "").strip()
+    DASHBOT_BASE_URL = os.getenv("DASHBOT_BASE_URL", "").strip()
 
     META_API_BASE_URL = f"https://graph.facebook.com/{API_VERSION}"
 

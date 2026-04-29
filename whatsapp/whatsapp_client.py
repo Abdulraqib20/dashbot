@@ -56,6 +56,116 @@ class WhatsAppClient:
 
         return await self._send_message(payload)
 
+    async def send_flow_message(
+        self,
+        to_phone_number: str,
+        flow_id: str,
+        flow_token: str,
+        header_text: str,
+        body_text: str,
+        flow_cta: str,
+        screen: str = "SPIN",
+    ) -> Dict[str, Any]:
+        """Send a WhatsApp Flow message to a user.
+
+        The user sees a button (``flow_cta``) that opens a Flow screen.
+        When the user completes the Flow, WhatsApp sends the result back
+        to the webhook as an ``nfm_reply`` interactive message.
+        """
+        payload = {
+            "messaging_product": "whatsapp",
+            "recipient_type": "individual",
+            "to": to_phone_number,
+            "type": "interactive",
+            "interactive": {
+                "type": "flow",
+                "header": {"type": "text", "text": header_text},
+                "body": {"text": body_text},
+                "action": {
+                    "name": "flow",
+                    "parameters": {
+                        "flow_message_version": "3",
+                        "flow_token": flow_token,
+                        "flow_id": flow_id,
+                        "flow_cta": flow_cta,
+                        "flow_action": "navigate",
+                        "flow_action_payload": {"screen": screen},
+                    },
+                },
+            },
+        }
+        return await self._send_message(payload)
+
+    # WhatsApp Cloud API limits for cta_url interactive messages.
+    # Source: Meta Cloud API "interactive object" reference.
+    CTA_DISPLAY_TEXT_MAX = 20    # button label
+    CTA_HEADER_TEXT_MAX = 60
+    CTA_BODY_TEXT_MAX = 1024
+    CTA_FOOTER_TEXT_MAX = 60
+
+    async def send_cta_url_message(
+        self,
+        to_phone_number: str,
+        header_text: str,
+        body_text: str,
+        button_text: str,
+        url: str,
+        footer_text: str = "",
+    ) -> Dict[str, Any]:
+        """Send a WhatsApp interactive CTA URL button message.
+
+        The user sees a tappable button that opens ``url`` in their browser.
+        Field lengths are enforced client-side so we fail loudly in dev/CI
+        instead of getting a (#131009) "Parameter value is not valid" error
+        from Meta at runtime.
+        """
+        # Meta counts the button label in UTF-8 bytes (a slot emoji is 4
+        # bytes), so the byte length is what actually trips the validator.
+        if len(button_text.encode("utf-8")) > self.CTA_DISPLAY_TEXT_MAX:
+            raise ValueError(
+                f"CTA button_text exceeds {self.CTA_DISPLAY_TEXT_MAX}-byte "
+                f"WhatsApp limit: {button_text!r}"
+            )
+        if len(header_text) > self.CTA_HEADER_TEXT_MAX:
+            raise ValueError(
+                f"CTA header_text exceeds {self.CTA_HEADER_TEXT_MAX}-char "
+                "WhatsApp limit"
+            )
+        if len(body_text) > self.CTA_BODY_TEXT_MAX:
+            raise ValueError(
+                f"CTA body_text exceeds {self.CTA_BODY_TEXT_MAX}-char "
+                "WhatsApp limit"
+            )
+        if footer_text and len(footer_text) > self.CTA_FOOTER_TEXT_MAX:
+            raise ValueError(
+                f"CTA footer_text exceeds {self.CTA_FOOTER_TEXT_MAX}-char "
+                "WhatsApp limit"
+            )
+
+        interactive: Dict[str, Any] = {
+            "type": "cta_url",
+            "header": {"type": "text", "text": header_text},
+            "body": {"text": body_text},
+            "action": {
+                "name": "cta_url",
+                "parameters": {
+                    "display_text": button_text,
+                    "url": url,
+                },
+            },
+        }
+        if footer_text:
+            interactive["footer"] = {"text": footer_text}
+
+        payload = {
+            "messaging_product": "whatsapp",
+            "recipient_type": "individual",
+            "to": to_phone_number,
+            "type": "interactive",
+            "interactive": interactive,
+        }
+        return await self._send_message(payload)
+
     async def send_audio_message(
         self,
         to_phone_number: str,

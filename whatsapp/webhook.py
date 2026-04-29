@@ -8,6 +8,7 @@ import logging
 import os
 import random
 import re
+import uuid
 from contextlib import suppress
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
@@ -16,7 +17,8 @@ from typing import Optional, Any
 
 import redis.asyncio as redis
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 
 from src.services.db import Database
 from src.services.giveaway_config_store import GiveawayConfigStore
@@ -72,6 +74,14 @@ app = FastAPI(
     title="DashBot",
     version="3.1.0",
     description="WhatsApp bot for Workers' Day airtime & data giveaway celebration",
+)
+
+# CORS — allow the Vercel-hosted spin wheel frontend
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["*"],
 )
 
 # ── Global Services ──────────────────────────────────────────────────────────
@@ -433,6 +443,209 @@ async def health_check() -> dict:
     }
 
 
+# ── Spin Wheel API ───────────────────────────────────────────────────────────
+
+SPIN_TOKEN_TTL = 1800  # 30 minutes
+SPIN_PAGE_PATH = Path(__file__).resolve().parent / "static" / "spin.html"
+
+# Delay (seconds) before the post-spin celebration text lands in WhatsApp.
+# Must be at least as long as the wheel animation in whatsapp/static/spin.html
+# (5.5s transition + ~0.2s reveal) so the message arrives AFTER the win is
+# revealed, not while the wheel is still spinning.
+SPIN_REVEAL_DELAY_SECONDS = 6.0
+
+# Mirror of segment layout in whatsapp/static/spin.html. Keeping this
+# server-side means the backend picks the exact segment to land on, so the
+# animation always agrees with the authoritative tier.
+_SPIN_SEGMENTS: list[int] = [100, 300, 100, 200, 500, 100, 300, 200]
+
+
+def _pick_segment_index(tier: int) -> Optional[int]:
+    """Pick a random wheel segment index whose amount equals ``tier``."""
+    matches = [i for i, amt in enumerate(_SPIN_SEGMENTS) if amt == tier]
+    if not matches:
+        return None
+    return random.choice(matches)
+
+
+async def _send_delayed_celebration(
+    wa_phone: str,
+    tier: int,
+    display_name: Optional[str],
+) -> None:
+    """Sleep, then send the post-spin celebration text.
+
+    Scheduled via ``asyncio.create_task`` so the spin endpoint returns
+    immediately while the message lands ~6s later, after the wheel
+    animation finishes on the user's phone.
+    """
+    try:
+        await asyncio.sleep(SPIN_REVEAL_DELAY_SECONDS)
+        client = whatsapp_client
+        if client is None:
+            return
+        await client.send_text_message(
+            wa_phone,
+            GiveawayEngine.get_post_spin_celebration(
+                tier_amount=tier, display_name=display_name,
+            ),
+        )
+    except Exception:
+        logger.exception(
+            "Delayed spin celebration failed for %s (tier=%d)", wa_phone, tier,
+        )
+
+
+def _load_spin_token(raw: Any) -> Optional[dict[str, Any]]:
+    """Parse a Redis spin token payload, tolerating bytes and bad JSON."""
+    if raw is None:
+        return None
+    if isinstance(raw, (bytes, bytearray)):
+        raw = raw.decode("utf-8", errors="replace")
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
+        logger.warning("Discarding malformed spin token payload")
+        return None
+    return data if isinstance(data, dict) else None
+
+
+@app.get("/spin/{token}")
+async def spin_page(token: str):
+    """Serve the spinning wheel HTML page for a given token.
+
+    The page itself is static; it parses the token from the URL path and
+    calls the spin status/spin endpoints to drive the animation.
+    """
+    if not SPIN_PAGE_PATH.exists():
+        raise HTTPException(status_code=500, detail="Spin page missing")
+    return FileResponse(SPIN_PAGE_PATH, media_type="text/html")
+
+
+@app.get("/api/spin/{token}/status")
+async def spin_status(token: str):
+    """Validate a spin token and return its state."""
+    if not redis_client or not user_store:
+        raise HTTPException(status_code=503, detail="Service unavailable")
+
+    raw = await redis_client.get(f"spin:{token}")
+    data = _load_spin_token(raw)
+
+    if data is None:
+        # Token missing/expired — without a payload we cannot map to a user,
+        # so we report it as invalid. A successful spin returns its tier
+        # inline, so the client doesn't need this branch to render the win.
+        return JSONResponse({"valid": False, "already_spun": False})
+
+    wa_phone = data.get("wa_phone", "")
+    user = await user_store.get_by_phone(wa_phone) if wa_phone else None
+
+    if user and user.get("reward_tier"):
+        return JSONResponse({
+            "valid": False,
+            "already_spun": True,
+            "tier": user["reward_tier"],
+        })
+
+    return JSONResponse({"valid": True, "already_spun": False})
+
+
+@app.post("/api/spin/{token}")
+async def spin_wheel(token: str):
+    """Process a spin — assign a tier and return the result."""
+    if not redis_client or not user_store or not giveaway_engine:
+        raise HTTPException(status_code=503, detail="Service unavailable")
+
+    raw = await redis_client.get(f"spin:{token}")
+    data = _load_spin_token(raw)
+    if data is None:
+        raise HTTPException(status_code=404, detail="Token expired or invalid")
+
+    wa_phone = data.get("wa_phone")
+    user_id = data.get("user_id")
+    if not wa_phone or user_id is None:
+        # Corrupt payload — drop the key so the user can request a fresh one.
+        with suppress(Exception):
+            await redis_client.delete(f"spin:{token}")
+        raise HTTPException(status_code=400, detail="Invalid spin token")
+
+    try:
+        score = float(data.get("score", 0.85))
+    except (TypeError, ValueError):
+        score = 0.85
+
+    user = await user_store.get_by_phone(wa_phone)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    if user.get("gift_claimed"):
+        raise HTTPException(status_code=409, detail="Gift already claimed")
+
+    if user.get("reward_tier"):
+        existing_tier = user["reward_tier"]
+        return JSONResponse(
+            status_code=409,
+            content={
+                "detail": "Already spun",
+                "tier": existing_tier,
+                "segment_index": _pick_segment_index(existing_tier),
+            },
+        )
+
+    if not user.get("is_qualified"):
+        raise HTTPException(status_code=403, detail="Not qualified")
+
+    try:
+        tier = await giveaway_engine.assign_tier(score)
+    except RuntimeError:
+        logger.exception("Tier assignment failed for %s (spin API)", wa_phone)
+        raise HTTPException(status_code=500, detail="Spin failed, try again")
+
+    if tier is None:
+        raise HTTPException(status_code=410, detail="All rewards claimed")
+
+    was_set = await user_store.set_reward_tier(user_id, tier)
+    if not was_set:
+        await giveaway_engine.release_tier(tier)
+        # Re-read the user to surface whatever tier they actually hold.
+        refreshed = await user_store.get_by_phone(wa_phone)
+        actual_tier = (refreshed or {}).get("reward_tier") or tier
+        return JSONResponse(
+            status_code=409,
+            content={
+                "detail": "Already spun",
+                "tier": actual_tier,
+                "segment_index": _pick_segment_index(actual_tier),
+            },
+        )
+
+    # Consume the token only after the tier is committed to the user.
+    with suppress(Exception):
+        await redis_client.delete(f"spin:{token}")
+
+    logger.info(
+        "User %s spun the web wheel and won ₦%d (token=%s)",
+        wa_phone, tier, token,
+    )
+
+    # Schedule the celebration message to land AFTER the wheel finishes
+    # animating in the browser. Without the delay, the WhatsApp text
+    # arrives while the user is still watching the wheel spin.
+    if whatsapp_client:
+        asyncio.create_task(
+            _send_delayed_celebration(
+                wa_phone=wa_phone,
+                tier=tier,
+                display_name=user.get("display_name"),
+            )
+        )
+
+    return JSONResponse({
+        "tier": tier,
+        "segment_index": _pick_segment_index(tier),
+    })
+
+
 @app.get("/whatsapp")
 @app.get("/webhook/whatsapp")
 async def verify_webhook(
@@ -522,6 +735,23 @@ async def process_incoming_message(message: dict[str, Any]) -> None:
         with suppress(Exception):
             session = await message_store.get_or_create_session(wa_phone)
 
+    # ── WhatsApp Flow (nfm_reply) handler ──
+    if message_type == "interactive":
+        interactive_data = message.get("interactive", {})
+        interactive_type = interactive_data.get("type", "")
+
+        if interactive_type == "nfm_reply":
+            logger.info("🎰 Flow reply from %s", wa_phone)
+            await _handle_flow_response(wa_phone, interactive_data, message_id)
+            if session and message_store:
+                with suppress(Exception):
+                    await message_store.record_inbound(
+                        session_id=session["id"], wa_phone=wa_phone,
+                        content="[Flow completed]", wa_message_id=message_id,
+                        message_type="interactive",
+                    )
+            return
+
     if message_type != "text":
         logger.info("✉️  USER [%s]: <%s message>", wa_phone, message_type)
         if session and message_store:
@@ -554,8 +784,12 @@ async def process_incoming_message(message: dict[str, Any]) -> None:
         display_name=display_name, convo_history=convo_history,
         metadata=metadata,
     )
-    await whatsapp_client.send_text_message(wa_phone, response)
-    logger.info("🤖 BOT  -> [%s]: %s", wa_phone, response[:200])
+
+    # Empty response means the handler already sent its own reply
+    # (e.g. a Flow message). Don't send a blank text.
+    if response:
+        await whatsapp_client.send_text_message(wa_phone, response)
+        logger.info("🤖 BOT  -> [%s]: %s", wa_phone, response[:200])
 
     if session and message_store:
         user_id = metadata.get("user_id")
@@ -568,14 +802,126 @@ async def process_incoming_message(message: dict[str, Any]) -> None:
                 content=text, wa_message_id=message_id,
                 user_id=user_id, intent=intent,
             )
-        with suppress(Exception):
-            await message_store.record_outbound(
-                session_id=session["id"], wa_phone=wa_phone,
-                content=response[:4000], user_id=user_id,
-            )
+        if response:
+            with suppress(Exception):
+                await message_store.record_outbound(
+                    session_id=session["id"], wa_phone=wa_phone,
+                    content=response[:4000], user_id=user_id,
+                )
 
     # Save this exchange for context on next message
-    await _save_convo_context(wa_phone, text, response[:200])
+    if response:
+        await _save_convo_context(wa_phone, text, response[:200])
+
+
+# ── WhatsApp Flow Helpers ────────────────────────────────────────────────────
+
+def _generate_flow_token(wa_phone: str, prefix: str = "spin") -> str:
+    """Generate a unique flow token for tracking."""
+    phone_last4 = wa_phone[-4:]
+    uid = uuid.uuid4().hex[:8]
+    return f"{prefix}_{phone_last4}_{uid}"
+
+
+async def _handle_flow_response(
+    wa_phone: str,
+    interactive_data: dict,
+    message_id: Optional[str] = None,
+) -> None:
+    """Handle a completed Flow response (nfm_reply).
+
+    When the user taps "SPIN THE WHEEL!" inside the Flow, WhatsApp sends
+    the result here. We validate the action, assign a tier, and send the
+    celebration message back.
+    """
+    nfm_reply = interactive_data.get("nfm_reply", {})
+    response_json_str = nfm_reply.get("response_json", "{}")
+    flow_token = nfm_reply.get("flow_token", "")
+
+    try:
+        response_data = json.loads(response_json_str)
+    except json.JSONDecodeError:
+        logger.warning("Invalid flow response JSON from %s", wa_phone)
+        if whatsapp_client:
+            await whatsapp_client.send_text_message(
+                wa_phone, "Something went wrong with the wheel. Try again!"
+            )
+        return
+
+    # Only handle spin actions with valid spin tokens
+    action = response_data.get("action", "")
+    if action != "spin" or not flow_token.startswith("spin_"):
+        logger.info("Ignoring non-spin flow response from %s (action=%s)", wa_phone, action)
+        return
+
+    if not user_store or not giveaway_engine or not config_store or not whatsapp_client:
+        return
+
+    # Get user and check state
+    user = await user_store.get_or_create(wa_phone)
+    user_id = user["id"]
+
+    # Already claimed their gift entirely?
+    if user.get("gift_claimed"):
+        await whatsapp_client.send_text_message(wa_phone, GIFT_ALREADY_CLAIMED)
+        return
+
+    # Must be qualified to spin (tribute score ≥ 85% or consistent near-miss)
+    if not user.get("is_qualified"):
+        await whatsapp_client.send_text_message(
+            wa_phone,
+            "You need to send a tribute first! Score 85%+ to unlock the wheel 🎰"
+        )
+        return
+
+    # Already has a reward tier — don't allow re-spin
+    if user.get("reward_tier"):
+        await whatsapp_client.send_text_message(
+            wa_phone,
+            "You already spun the wheel! 🎰\n"
+            f"Your reward is ₦{user['reward_tier']:,}. Airtime or data?"
+        )
+        return
+
+    # ASSIGN THE TIER — this is where the actual raffle happens
+    try:
+        tier = await giveaway_engine.assign_tier()
+    except RuntimeError:
+        logger.exception("Tier assignment failed for user %s (spin)", wa_phone)
+        await whatsapp_client.send_text_message(
+            wa_phone, "Something went wrong with the wheel. Try again!"
+        )
+        return
+
+    if tier is None:
+        await whatsapp_client.send_text_message(
+            wa_phone, GiveawayEngine.get_all_tiers_gone_response()
+        )
+        return
+
+    # Set the reward tier on the user
+    was_set = await user_store.set_reward_tier(user_id, tier)
+    if not was_set:
+        await giveaway_engine.release_tier(tier)
+        await whatsapp_client.send_text_message(
+            wa_phone,
+            "You already unlocked your reward! 🎉\n"
+            'Claim it now! E.g. "Send 200 MTN airtime to 08012345678" 😏'
+        )
+        return
+
+    logger.info(
+        "User %s spun the wheel and won ₦%d (flow_token=%s)",
+        wa_phone, tier, flow_token,
+    )
+
+    await whatsapp_client.send_text_message(
+        wa_phone,
+        GiveawayEngine.get_post_spin_celebration(
+            tier_amount=tier,
+            display_name=user.get("display_name"),
+        ),
+    )
 
 
 def _greet(name: Optional[str], template: str) -> str:
@@ -1601,6 +1947,72 @@ async def handle_worker_tribute(
     should_unlock = passed or consistent_near_miss_unlock
 
     if should_unlock:
+        # If the spin wheel frontend URL is configured, send a CTA URL button
+        # linking to the web-based spinning wheel. The actual tier assignment
+        # happens in the POST /api/spin/{token} endpoint.
+        base_url = WhatsAppConfig.DASHBOT_BASE_URL
+        if base_url and whatsapp_client and redis_client:
+            # Mark user as qualified but don't assign tier yet
+            await user_store.qualify(user_id)
+
+            spin_token = _generate_flow_token(sender_phone)
+            pct = f"{score:.0%}"
+            unlock_reason = "direct_score" if passed else "consistent_near_miss"
+
+            # Store the token in Redis so the spin API can validate it
+            token_data = json.dumps({
+                "wa_phone": sender_phone,
+                "user_id": user_id,
+                "score": score,
+                "created_at": datetime.utcnow().isoformat(),
+            })
+            await redis_client.set(
+                f"spin:{spin_token}", token_data, ex=SPIN_TOKEN_TTL,
+            )
+
+            spin_url = f"{base_url.rstrip('/')}/spin/{spin_token}"
+            logger.info(
+                "User %s qualified — sending spin wheel URL (reason=%s, score=%.2f, token=%s)",
+                sender_phone, unlock_reason, score, spin_token,
+            )
+            first_name = display_name.split()[0] if display_name else None
+            ack_opener = (
+                f"🔥🔥🔥 THAT TRIBUTE WAS FIRE! Score: {pct}"
+                if first_name is None
+                else f"🔥🔥🔥 {first_name}, THAT TRIBUTE WAS FIRE! Score: {pct}"
+            )
+            llm_feedback = (wish_result.feedback or "").strip()
+            ack_lines = [ack_opener]
+            if llm_feedback:
+                ack_lines.append("")
+                ack_lines.append(llm_feedback)
+            ack_lines.append("")
+            ack_lines.append("You just unlocked the DashBot Raffle Wheel!")
+            tribute_ack_message = "\n".join(ack_lines)
+
+            # Send the tribute ack as its own text bubble FIRST so the praise
+            # is prominent, then the CTA focuses purely on the spin action.
+            with suppress(Exception):
+                await whatsapp_client.send_text_message(
+                    sender_phone, tribute_ack_message,
+                )
+
+            await whatsapp_client.send_cta_url_message(
+                to_phone_number=sender_phone,
+                header_text="Time to Spin! 🎡\n\n",
+                body_text=(
+                    "Tap below to spin the raffle wheel and reveal "
+                    "what you've won."
+                ),
+                button_text="Spin to Win!",
+                url=spin_url,
+                footer_text="DashBot Raffle",
+            )
+            # Empty string tells process_incoming_message not to send a text
+            return ""
+
+        # Fallback (no DASHBOT_BASE_URL / Redis / WhatsApp client): assign tier
+        # directly so the user still gets their reward via the text path.
         try:
             tier = await giveaway_engine.assign_tier(score)
         except RuntimeError:
