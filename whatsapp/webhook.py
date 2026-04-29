@@ -99,19 +99,19 @@ _initialized = False
 # Think: that one friend who talks fast and keeps it real.
 
 GREETING_NEW_USER = (
-    "You came for free data abi? I feel you. 😂🙌\n\n"
+    "You came for giveaway? I respect the hustle. 😂🙌\n\n"
     "I'm DashBot. It's *Workers' Day* giveaway time!\n\n"
     "Send a short, heartfelt tribute to someone hardworking you know.\n\n"
-    "Make it personal and specific. Score *85%+* and unlock airtime, data, or cash. 💰"
+    "Make it personal and specific. Score *85%+* and unlock airtime, data, or money. 💰"
 )
 
 MONEY_REQUEST_SETUP_RESPONSES = [
     (
-        "Ohooo you wan collect cash? 👀\n\n"
+        "Ohooo you wan collect money? 👀\n\n"
         "No problem. Send the *amount*, *bank name*, *account number* and *account name* make I check am 😌"
     ),
     (
-        "Cash abi? Say less 😏\n\n"
+        "Money abi? Say less 😏\n\n"
         "Drop your *amount*, *bank*, *account number* and *account name* first."
     ),
 ]
@@ -122,14 +122,9 @@ MONEY_REQUEST_DETAIL_NUDGE = (
 )
 
 MONEY_REQUEST_ROAST_RESPONSES = [
-    # (
-    #     "Lmaooo you really dropped full bank details 😭\n\n"
-    #     "DashBot no dey send cash boss. Na airtime and data only we get here.\n"
-    #     "Greed nearly carried you comot. Go send tribute make we reason legit reward 😂"
-    # ),
     (
-        "See this clown, you sef send account details 😂\n\n"
-        "I be GehGeh student, I no dey send money\n"
+        "See this clown, you sef drop account details 😭\n\n"
+        "I be GehGeh student, I no dey send money\n\n"
         "I fit reason you airtime and data sha. Drop a tribute to a hardworking person 😌"
     ),
 ]
@@ -137,7 +132,7 @@ MONEY_REQUEST_ROAST_RESPONSES = [
 MONEY_REQUEST_ROAST_QUALIFIED_RESPONSES = [
     (
         "See this clown, you sef send account details 😂\n\n"
-        "I be GehGeh student, I no dey send money.\n"
+        "I be GehGeh student, I no dey send money.\n\n"
         "Your airtime/data reward is already unlocked sha. Tell me the amount, network, and phone number 😌"
     ),
 ]
@@ -145,12 +140,12 @@ MONEY_REQUEST_ROAST_QUALIFIED_RESPONSES = [
 MONEY_REQUEST_BANTER_RECOVERY = [
     (
         "😂 Na small cruise I dey catch.\n\n"
-        "No vex. DashBot no dey send cash, na airtime and data only.\n"
+        "No vex. DashBot no dey send money, na airtime and data only.\n"
         "Drop tribute make I reason your airtime or data 😌"
     ),
     (
         "You know say I whine you small 😂\n\n"
-        "I be GehGeh student, I no dey send money\n"
+        "I be GehGeh student, I no dey send money\n\n"
         "Send tribute make we continue properly 🔥"
     ),
 ]
@@ -170,13 +165,13 @@ MONEY_REQUEST_BANTER_RECOVERY_QUALIFIED = [
 MONEY_REQUEST_COMPLAINT_RECOVERY = [
     (
         "😂 Relax, no court case abeg.\n\n"
-        "Na small cruise I dey catch. DashBot no dey send cash, only airtime and data.\n"
+        "Na small cruise I dey catch. DashBot no dey send money, only airtime and data.\n"
         "Drop tribute make we move like serious people 😌"
     ),
     (
         "No call police for me abeg 😂\n\n"
-        "I only whine you small. No cash here, na airtime and data full ground.\n"
-        "Send tribute make I sort your real reward 🔥"
+        "I only whine you small. No money here, na airtime and data full ground.\n"
+        "Send tribute make I sort your reward 🔥"
     ),
 ]
 
@@ -195,20 +190,65 @@ MONEY_REQUEST_COMPLAINT_RECOVERY_QUALIFIED = [
 GREETING_QUALIFIED = (
     "Yoo you're back! 🛸\n"
     "You've unlocked a Workers' Day reward!\n"
-    "Tell me what you want, airtime, data or cash.\n"
+    "Tell me what you want, airtime, data or money.\n"
     "Just tell me the amount, network, and phone number 😏"
 )
 
 HELP_TEXT = (
     "Drop a tribute to a hardworking person you know."
     "Name them, talk about their hustle, keep it real.\n\n"
-    "Score *85%+* and you unlock free airtime, data or cash. 💰"
+    "Score *85%+* and you unlock free airtime, data or money. 💰"
 )
 
 TRIBUTE_PROMPT_FOR_UNQUALIFIED = (
     "You wan collect without honouring a hardworking person? Wild 😂\n\n"
     "Drop a *fire* tribute to someone whose hard work you admire.\n"
     "Score 85%+ and you unlock a reward! 🔥"
+)
+
+TRIBUTE_HOWTO_RESPONSE = (
+    "Right here in this WhatsApp chat 📱\n\n"
+    "Just type your tribute and send it. Pick one hardworking person you "
+    "actually know, name them, say what they do, and why you respect their "
+    "grind.\n\n"
+    "Score *85%+* and DashBot unlocks your reward 🎁"
+)
+
+TRIBUTE_HOWTO_QUALIFIED_RESPONSE = (
+    "You already past the tribute stage boss 😎\n"
+    "Your reward is unlocked. Just tell me amount, network, and phone number."
+)
+
+LEGIT_REASSURANCE_RESPONSE = (
+    "Yes, real airtime and data 💯\n"
+    "Same VTU plug your data vendor uses. Once you unlock, I send straight to "
+    "the number you give me.\n\n"
+    "First step is the tribute though. Drop one for a hardworking person you "
+    "know, score *85%+*, and you're in 🔥"
+)
+
+LEGIT_REASSURANCE_QUALIFIED_RESPONSE = (
+    "Yes boss, real airtime and data 💯\n"
+    "You already unlocked. Just tell me the amount, network, and phone "
+    "number, and I run it now."
+)
+
+MONEY_GATE_BEFORE_UNLOCK = (
+    "Why body dey pepper you? Make you calm down small 😂\n\n"
+    "First drop a tribute to a hardworking person you know. Score *85%+* "
+    "and you unlock the reward.\n"
+    "Then we fit talk airtime, data, or money 💰"
+)
+
+AMBIGUOUS_PRODUCT_PROMPT = (
+    "Airtime or data? Pick one 😏\n\n"
+    "Tell me which one, then the amount, network, and phone number."
+)
+
+PRODUCT_CLARIFICATION_RECOVERY = (
+    "My bad boss 🙏 You're right, I jumped ahead.\n\n"
+    "Airtime or data? Tell me which, and I'll run it with the amount and "
+    "network you sent."
 )
 
 GIVEAWAY_PAUSED = (
@@ -261,15 +301,13 @@ MISSING_DATA_SIZE = (
 )
 
 NON_TEXT_MESSAGE = (
-    "I only read text for now! 📝\n"
-    "Type your tribute to a hardworking person or airtime/data request."
+    "I only read text for now!\n"
 )
 
 # Fun error messages (randomly picked when VTU fails)
 VTU_ERROR_RESPONSES = [
-    "Network do us strong thing 😩\nRun am again in a minute.",
-    "Server dey form hard guy 😑\nRetry now, e fit work.",
-    "Omo the network wahala'd us 😑\nTry again shortly, we go sort am!",
+    "My server dey get issue 😩\nRun am again in a minute abeg.",
+    # "Omo the network wahala'd us 😑\nTry again shortly, we go sort am!",
 ]
 
 
@@ -555,9 +593,9 @@ def _greet(name: Optional[str], template: str) -> str:
 
 OFF_TOPIC_RESPONSES = [
     "Lol we don't do that here 😏\n"
-    "Drop a tribute to a hardworking person and grab your free airtime, data or cash.",
+    "Drop a tribute to a hardworking person and grab your free airtime, data or money.",
     "That one pass my level fam 😂\n"
-    "I just give out free airtime, data or cash for Workers' Day. Send a tribute to start!",
+    "I just give out free airtime, data or money for Workers' Day. Send a tribute to start!",
 ]
 
 BANTER_RECOVERY_RESPONSES = [
@@ -679,6 +717,212 @@ async def _clear_money_request_context(wa_phone: str) -> None:
         pass
 
 
+_TRIBUTE_HOWTO_PATTERNS: tuple[re.Pattern[str], ...] = (
+    # "where do I send / drop / submit my tribute"
+    re.compile(
+        r"\bwhere\b.*\b(?:send|drop|submit|post|put|deliver|address|do\s+i\s+send|"
+        r"do\s+i\s+drop|do\s+i\s+submit|should\s+i\s+(?:send|drop|submit|put))\b.*"
+        r"\b(?:tribute|tributes|message|msg|text|wish|wishes)\b"
+    ),
+    # "how do I send/submit/drop the tribute"
+    re.compile(
+        r"\bhow\b.*\b(?:do\s+i|can\s+i|should\s+i|to)\b.*"
+        r"\b(?:send|drop|submit|post|deliver|enter|give|share)\b.*"
+        r"\b(?:tribute|tributes|message|msg|text|wish|wishes)\b"
+    ),
+    # "where to send tribute" / "how to submit tribute"
+    re.compile(
+        r"\b(?:where|how)\s+to\s+(?:send|drop|submit|post|put|share|deliver|enter)\b.*"
+        r"\b(?:tribute|tributes|message|msg|text|wish|wishes)\b"
+    ),
+    # "do i send the tribute here?", "is it here i type the tribute?"
+    # Matches either order so trailing "here" works too.
+    re.compile(
+        r"\b(?:here|this\s+chat|this\s+number|whatsapp)\b.*\b(?:tribute|tributes)\b"
+    ),
+    re.compile(
+        r"\b(?:tribute|tributes)\b.*\b(?:here|this\s+chat|this\s+number|whatsapp)\b"
+    ),
+)
+
+
+def _is_tribute_howto_question(text: str) -> bool:
+    """True when the user is asking *where* or *how* to submit a tribute.
+
+    The LLM keeps misclassifying these as ``greeting``. They're a narrow,
+    deterministic intent: the user already knows what a tribute is, they
+    just need to be told to type it in this chat.
+    """
+    lowered = text.lower().strip()
+    if not lowered or len(lowered) > 200:
+        return False
+    if any(p.search(lowered) for p in _TRIBUTE_HOWTO_PATTERNS):
+        return True
+    # Short utility phrasings: "where do i send tributes", "where do i submit"
+    if re.search(r"\b(?:where|how)\b", lowered) and "tribute" in lowered:
+        if re.search(
+            r"\b(?:send|drop|submit|post|give|share|deliver|enter|type)\b",
+            lowered,
+        ):
+            return True
+    return False
+
+
+_LEGIT_NOUNS = (
+    r"airtime|data|credit|recharge|reward|bundle|gift|gifts|giveaway|"
+    r"giveaways|prize|prizes"
+)
+
+_LEGIT_QUESTION_PATTERNS: tuple[re.Pattern[str], ...] = (
+    # "are you sure you'll send me real data/airtime?"
+    re.compile(
+        r"\b(?:are\s+you\s+sure|you\s+sure|are\s+u\s+sure|u\s+sure|"
+        r"will\s+you\s+(?:really|actually)|will\s+u\s+(?:really|actually)|"
+        r"you\s+go\s+really|you\s+sef\s+go|you\s+go\s+actually|"
+        r"you\s+go\s+send|you\s+really\s+go)\b.*"
+        r"\b(?:send|give|deliver|drop|do|run)\b.*"
+        rf"\b(?:real\s+)?(?:{_LEGIT_NOUNS})\b"
+    ),
+    # "is the data/airtime real?", "is this legit/real?"
+    re.compile(
+        r"\bis\b.*\b(?:this|the|that|your|una|y'?all)\b.*"
+        r"\b(?:real|legit|legitimate|true|fake|scam)\b"
+    ),
+    re.compile(
+        r"\b(?:is\s+(?:it|this|that|the\s+(?:airtime|data|reward))|"
+        r"this\s+(?:thing|bot|giveaway))\b.*"
+        r"\b(?:real|legit|legitimate|fake|scam|true)\b"
+    ),
+    # "<airtime/data/reward> is real/legit/fake?" -- noun-first form
+    re.compile(
+        rf"\b(?:{_LEGIT_NOUNS})\b.*\b(?:is|are)\b.*"
+        r"\b(?:real|legit|legitimate|true|fake|scam)\b"
+    ),
+    # "are you sure this airtime is real?" — sure + noun + is + real
+    re.compile(
+        r"\b(?:are\s+you\s+sure|you\s+sure|are\s+u\s+sure|u\s+sure)\b.*"
+        rf"\b(?:{_LEGIT_NOUNS})\b.*\b(?:is|are)\b.*"
+        r"\b(?:real|legit|legitimate|true|fake|scam)\b"
+    ),
+    # "do you really send airtime/data?"
+    re.compile(
+        r"\bdo\s+(?:you|u|una)\s+(?:really|actually|truly|sef|even)\b.*"
+        r"\b(?:send|give|do|run)\b.*"
+        rf"\b(?:{_LEGIT_NOUNS})\b"
+    ),
+    # "real data/airtime?" or "real reward?" as a standalone short check
+    re.compile(
+        rf"^\s*(?:so\s+)?(?:real|legit|legitimate)\s+(?:{_LEGIT_NOUNS})\??\s*$"
+    ),
+)
+
+
+def _is_legit_question(text: str) -> bool:
+    """True when the user is asking whether the airtime/data/reward is real.
+
+    These trust questions keep getting bucketed as ``greeting`` by the LLM,
+    so the bot dodges them. We answer them deterministically instead.
+    """
+    lowered = text.lower().strip()
+    if not lowered or len(lowered) > 200:
+        return False
+    return any(p.search(lowered) for p in _LEGIT_QUESTION_PATTERNS)
+
+
+_AIRTIME_PRODUCT_KEYWORDS: tuple[str, ...] = (
+    "airtime", "credit", "recharge", "topup", "top up", "top-up",
+    "load my line", "load my phone", "phone credit",
+)
+
+_DATA_PRODUCT_KEYWORDS: tuple[str, ...] = (
+    "data", "bundle", "gig", "gigs", "internet", "browsing",
+)
+
+_DATA_SIZE_PATTERN = re.compile(r"(?<!\w)\d+(?:\.\d+)?\s*(?:gb|mb)\b")
+
+
+def _has_explicit_airtime_keyword(text: str) -> bool:
+    lowered = text.lower()
+    return any(k in lowered for k in _AIRTIME_PRODUCT_KEYWORDS)
+
+
+def _has_explicit_data_keyword(text: str) -> bool:
+    lowered = text.lower()
+    if any(k in lowered for k in _DATA_PRODUCT_KEYWORDS):
+        return True
+    return bool(_DATA_SIZE_PATTERN.search(lowered))
+
+
+def _has_explicit_product_keyword(text: str) -> bool:
+    """True if the user clearly committed to airtime or data."""
+    return _has_explicit_airtime_keyword(text) or _has_explicit_data_keyword(text)
+
+
+def _infer_product_from_history(
+    convo_history: Optional[list[dict[str, str]]],
+) -> Optional[str]:
+    """Walk recent conversation looking for a clear product anchor.
+
+    Returns 'airtime' or 'data' if the most recent unambiguous product
+    mention (by either side) commits to one. Returns None if the recent
+    context mentions both airtime and data (e.g. the qualified money
+    roast says "Your airtime/data reward is unlocked"), since that's the
+    case where the user's terse "200 naira, airtel" follow-up is genuinely
+    ambiguous and needs clarification.
+    """
+    if not convo_history:
+        return None
+    for exchange in reversed(convo_history[-3:]):
+        for side in ("bot", "user"):
+            msg = str(exchange.get(side, "")).lower()
+            if not msg:
+                continue
+            has_airtime = _has_explicit_airtime_keyword(msg)
+            has_data = _has_explicit_data_keyword(msg)
+            if has_airtime and not has_data:
+                return "airtime"
+            if has_data and not has_airtime:
+                return "data"
+    return None
+
+
+_PRODUCT_COMPLAINT_PATTERN = re.compile(
+    r"\b(?:you|u|una|y'?all)\s+"
+    r"(?:never|didn'?t|didnt|did\s+not|no|never\s+even|didn'?t\s+even)\s+"
+    r"(?:ask(?:ed)?|say|said|check|confirm|clarify|tell|told)\b"
+    r"|"
+    r"\b(?:never\s+asked|didn'?t\s+ask|never\s+said|didn'?t\s+say|"
+    r"never\s+confirmed|didn'?t\s+confirm)\b"
+    r"|"
+    r"\byou\s+(?:just\s+)?(?:assumed?|guessed|chose|decided|picked)\b"
+    r"|"
+    r"\bwhy\s+(?:did\s+)?(?:you|u)\s+(?:assume|guess|pick|choose|decide)\b"
+    r"|"
+    r"\bwho\s+(?:tell|told)\s+(?:you|u)\s+(?:say\s+)?(?:i|a)\s+(?:want|need)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_product_clarification_complaint(text: str) -> bool:
+    """User pushing back that the bot assumed airtime vs data without asking.
+
+    Pattern from production: "but you never asked if it was airtime or data
+    i want na". The LLM keeps bucketing these as money_request because of the
+    "i want" tail. They are NOT money requests, they're feedback that the bot
+    must apologize for and ask which product the user wants.
+
+    Match requires both:
+      - a complaint phrase about the bot assuming/not asking, and
+      - explicit reference to BOTH airtime and data in the same message.
+    """
+    lowered = text.lower().strip()
+    if not lowered or len(lowered) > 280:
+        return False
+    if not _PRODUCT_COMPLAINT_PATTERN.search(lowered):
+        return False
+    return _has_explicit_airtime_keyword(lowered) and _has_explicit_data_keyword(lowered)
+
+
 def _looks_like_money_request_details(text: str) -> bool:
     lowered = text.lower()
 
@@ -726,8 +970,8 @@ def _recent_bot_money_roast(convo_history: Optional[list[dict[str, str]]]) -> bo
 
     roast_markers = (
         "i no dey send money",
-        "dashbot no dey send cash",
-        "no cash here boss",
+        "dashbot no dey send money",
+        "no money here boss",
         "you sef send account details",
         "who tell you say bot dey do bank transfer",
     )
@@ -908,13 +1152,12 @@ async def _send_win_card_image(
 
     Best-effort: any failure is logged and swallowed so the text confirmation
     flow stays intact. Money rewards never trigger this (DashBot doesn't
-    actually disburse cash, that flow is a prank).
+    actually disburse money, that flow is a prank).
     """
     if not whatsapp_client:
         return
     try:
-        png_bytes = await asyncio.to_thread(
-            render_win_card,
+        png_bytes = await render_win_card(
             amount=amount,
             phone=delivery_phone,
             network=network,
@@ -990,7 +1233,7 @@ async def handle_message(
             # 2. Delete tributes
             deleted_wishes = 0
             if wish_store:
-                deleted_wishes = await wish_store.delete_wishes(user_id)
+                deleted_wishes = await wish_store.delete_tributes(user_id)
 
             # 3. Clear Redis idempotency keys for this user
             if redis_client:
@@ -1021,7 +1264,7 @@ async def handle_message(
     if money_request_context.get("stage") == "awaiting_details":
         if text_stripped in {"cancel", "nevermind", "never mind", "leave am", "forget am"}:
             await _clear_money_request_context(sender_phone)
-            return "Sharp. I don drop that cash gist 😌"
+            return "Sharp. I don drop that money gist 😌"
 
     # 2. Check if giveaway is active
     giveaway_active = await config_store.is_active()
@@ -1036,7 +1279,36 @@ async def handle_message(
         text[:80],
     )
 
-    # 4. Handle universal intents (work regardless of user state)
+    # 4a. Deterministic guardrails for questions the LLM frequently
+    # mis-buckets as "greeting" (see logs around 11:39 and 11:40).
+    # These run before the universal greeting branch so the bot answers
+    # the actual question instead of repeating the welcome line.
+    if not (gift_claimed and not is_admin):
+        if _is_tribute_howto_question(text):
+            logger.info("Tribute how-to guardrail hit for %s", sender_phone)
+            if reward_tier:
+                return TRIBUTE_HOWTO_QUALIFIED_RESPONSE
+            return TRIBUTE_HOWTO_RESPONSE
+
+        if _is_legit_question(text):
+            logger.info("Legit-question guardrail hit for %s", sender_phone)
+            if reward_tier:
+                return LEGIT_REASSURANCE_QUALIFIED_RESPONSE
+            return LEGIT_REASSURANCE_RESPONSE
+
+        # Pushback like "but you never asked if it was airtime or data i
+        # want na" keeps getting bucketed as money_request by the LLM.
+        # Apologise and ask which product instead of running the prank.
+        if reward_tier and _is_product_clarification_complaint(text):
+            logger.info(
+                "Product clarification complaint guardrail hit for %s",
+                sender_phone,
+            )
+            with suppress(Exception):
+                await _clear_money_request_context(sender_phone)
+            return PRODUCT_CLARIFICATION_RECOVERY
+
+    # 4b. Handle universal intents (work regardless of user state)
     if parsed.intent == "greeting":
         if gift_claimed and not is_admin:
             return _greet(name, GIFT_ALREADY_CLAIMED)
@@ -1087,10 +1359,18 @@ async def handle_message(
         return random.choice(MONEY_REQUEST_BANTER_RECOVERY)
 
     if parsed.intent == "money_request":
+        # Pre-unlock: don't ask for bank details. Money is bait that only
+        # makes sense after the user has earned a reward tier; otherwise
+        # we'd be coaching strangers to drop account numbers off the bat.
+        if not reward_tier:
+            logger.info("Money gate (pre-unlock) hit for %s", sender_phone)
+            with suppress(Exception):
+                await _clear_money_request_context(sender_phone)
+            return MONEY_GATE_BEFORE_UNLOCK
         return await _handle_money_request(sender_phone, text, convo_history, reward_tier)
 
     if money_request_context.get("stage") == "awaiting_details":
-        if _looks_like_money_request_details(text):
+        if _looks_like_money_request_details(text) and reward_tier:
             return await _handle_money_request(sender_phone, text, convo_history, reward_tier)
         await _clear_money_request_context(sender_phone)
     elif money_request_context.get("stage") in {"roasted", "complaining"}:
@@ -1126,6 +1406,24 @@ async def handle_message(
         )
 
     # 8. User HAS a reward tier: handle their gift request (bait-and-roast)
+    if parsed.intent in ("airtime_purchase", "data_purchase"):
+        # Don't trust the LLM when the user message is ambiguous between
+        # airtime and data (e.g. "200 naira, airtel" with no airtime/data
+        # keyword). The LLM defaults to airtime, which then triggers an
+        # overclaim roast for what was actually a data request. Only trust
+        # the inference when the user used an explicit product keyword,
+        # the previous bot message clearly committed to one product, OR
+        # we already saved a purchase context with a kind.
+        if not _has_explicit_product_keyword(text):
+            ctx_kind = (purchase_context or {}).get("kind")
+            inferred_product = _infer_product_from_history(convo_history)
+            if ctx_kind not in ("airtime", "data") and inferred_product is None:
+                logger.info(
+                    "Ambiguous product gate hit for %s (intent=%s, text=%r)",
+                    sender_phone, parsed.intent, text[:60],
+                )
+                return AMBIGUOUS_PRODUCT_PROMPT
+
     if parsed.intent == "airtime_purchase":
         return await handle_airtime_purchase(
             user_id, sender_phone, parsed, message_id, text=text,
@@ -1285,11 +1583,15 @@ async def handle_airtime_purchase(
 
     # Bait-and-roast: check against user's hidden reward tier
     if reward_tier and amount > reward_tier:
-        return GiveawayEngine.get_overclaim_roast(amount, reward_tier)
+        return GiveawayEngine.get_overclaim_roast(
+            amount, reward_tier, product_type="airtime"
+        )
 
     max_gift = await config_store.get_max_gift_amount()
     if amount > max_gift:
-        return GiveawayEngine.get_overclaim_roast(amount, reward_tier or int(max_gift))
+        return GiveawayEngine.get_overclaim_roast(
+            amount, reward_tier or int(max_gift), product_type="airtime"
+        )
 
     if amount < 50:
         return "Minimum airtime is \u20a650 sha!"
@@ -1540,6 +1842,7 @@ async def handle_data_purchase(
             selected.amount,
             reward_tier,
             requested_item=f"{selected.data_amount_display} for ₦{selected.amount:,.0f}",
+            product_type="data",
         )
         if affordable_plans:
             plan_lines = "\n".join(
@@ -1563,6 +1866,7 @@ async def handle_data_purchase(
             selected.amount,
             reward_tier or int(max_gift),
             requested_item=f"{selected.data_amount_display} for ₦{selected.amount:,.0f}",
+            product_type="data",
         )
 
     await _save_purchase_context(

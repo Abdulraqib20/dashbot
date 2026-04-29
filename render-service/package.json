@@ -1,0 +1,18 @@
+{
+  "name": "dashbot-win-card-renderer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "DashBot Workers' Day win-card renderer (Satori + resvg-js)",
+  "main": "render.mjs",
+  "scripts": {
+    "render": "node render.mjs",
+    "demo": "node render.mjs --demo"
+  },
+  "dependencies": {
+    "@expo-google-fonts/inter": "^0.4.2",
+    "@fontsource/inter": "^5.2.8",
+    "@resvg/resvg-js": "^2.6.2",
+    "satori": "^0.10.13"
+  }
+}

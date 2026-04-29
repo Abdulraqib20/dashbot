@@ -1,6 +1,6 @@
-# Birthday Airtime Giveaway Bot
+# Workers' Day Giveaway Bot (DashBot)
 
-Production-grade WhatsApp bot for instant airtime and data giveaways via VTUnaija VTU API.
+Production-grade WhatsApp bot for instant airtime and data giveaways via VTPass VTU API. Built for Workers' Day (May 1st) — users send tributes to hardworking people they know, scored by LLM, and unlock airtime/data rewards.
 
 ## Core Features
 - WhatsApp webhook processing with signature verification.

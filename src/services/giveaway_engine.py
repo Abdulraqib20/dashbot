@@ -139,34 +139,55 @@ class GiveawayEngine:
         requested: float,
         actual_tier: int,
         requested_item: Optional[str] = None,
+        product_type: Optional[str] = None,
     ) -> str:
         """Return a hilarious roast when user asks above their tier."""
         ask_text = requested_item or f"₦{requested:,.0f}"
+        product = (product_type or "").strip().lower()
+        if product == "airtime":
+            followups = [
+                f"DashBot can do *\u20a6{actual_tier:,} airtime*. Send the network and phone number!",
+                f"Your cap na *\u20a6{actual_tier:,} airtime*. Drop network and number make I run am.",
+                f"I fit send *\u20a6{actual_tier:,} airtime* sha. Tell me network and number.",
+            ]
+        elif product == "data":
+            followups = [
+                "Pick a data plan inside your cap and send the phone number!",
+                "Choose one data option within your reward and drop the number.",
+                "I fit do data within your cap. Pick the plan and send number.",
+            ]
+        else:
+            followups = [
+                "Airtime or data? Pick one and tell me the number!",
+                "Airtime or data? Just say the word!",
+                f"You got *\u20a6{actual_tier:,}* from DashBot. Airtime or data?",
+                "Tell me: airtime or data, and which number?",
+            ]
         roasts = [
             (
                 f"LMAOO {ask_text}?? Who told you that's your reward? 😭\n\n"
                 f"DashBot gave you *\u20a6{actual_tier:,}*. Take it or leave it fam! 💀\n\n"
-                "Airtime or data? Pick one and tell me the number!"
+                f"{random.choice(followups)}"
             ),
             (
                 f"Omo see this one 😂😂 You wan carry the whole Workers’ Day!\n\n"
                 f"DashBot assigned you *\u20a6{actual_tier:,}*. Still a W though! 🎉\n\n"
-                "Airtime or data? Just say the word!"
+                f"{random.choice(followups)}"
             ),
             (
                 f"Hahaha! The audacity 🙏 You dey request {ask_text} "
                 f"like say na you organise Workers' Day 💀\n\n"
-                f"DashBot assigned you *\u20a6{actual_tier:,}*. Quick quick, airtime or data? ⚡"
+                f"DashBot assigned you *\u20a6{actual_tier:,}*. {random.choice(followups)} ⚡"
             ),
             (
                 f"{ask_text}?! 😂😂😂\n"
                 f"No be only you dey chop giveaway ejeh!\n\n"
-                f"You got *\u20a6{actual_tier:,}* from DashBot. Airtime or data?"
+                f"{random.choice(followups)}"
             ),
             (
                 f"Chai! {ask_text} ke? You think say DashBot dey print money for Workers' Day? 🖨️💀\n\n"
                 f"Your reward na *\u20a6{actual_tier:,}* from DashBot. Manage am! 😂\n\n"
-                "Tell me: airtime or data, and which number?"
+                f"{random.choice(followups)}"
             ),
         ]
         return random.choice(roasts)
