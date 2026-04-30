@@ -73,7 +73,7 @@ uvicorn_access_logger.addFilter(HealthCheckFilter())
 app = FastAPI(
     title="DashBot",
     version="3.1.0",
-    description="WhatsApp bot for Workers' Day airtime & data giveaway celebration",
+    description="WhatsApp bot for raffle-based airtime and data giveaways",
 )
 
 # CORS — allow the Vercel-hosted spin wheel frontend
@@ -110,9 +110,9 @@ _initialized = False
 
 GREETING_NEW_USER = (
     "You came for giveaway? I respect the hustle. 😂🙌\n\n"
-    "I'm DashBot. It's *Workers' Day* giveaway time!\n\n"
-    "Send a short, heartfelt tribute to someone hardworking you know.\n\n"
-    "Make it personal and specific. Score *85%+* and unlock airtime, data, or money. 💰"
+    "I'm DashBot. I run a raffle wheel draw for airtime and data.\n\n"
+    "To unlock the wheel, send one funny, honest, or dramatic reason "
+    "why you need airtime or data today."
 )
 
 MONEY_REQUEST_SETUP_RESPONSES = [
@@ -135,7 +135,7 @@ MONEY_REQUEST_ROAST_RESPONSES = [
     (
         "See this clown, you sef drop account details 😭\n\n"
         "I be GehGeh student, I no dey send money\n\n"
-        "I fit reason you airtime and data sha. Drop a tribute to a hardworking person 😌"
+        "I fit reason you airtime and data sha. Drop one solid reason first 😌"
     ),
 ]
 
@@ -143,7 +143,7 @@ MONEY_REQUEST_ROAST_QUALIFIED_RESPONSES = [
     (
         "See this clown, you sef send account details 😂\n\n"
         "I be GehGeh student, I no dey send money.\n\n"
-        "Your airtime/data reward is already unlocked sha. Tell me the amount, network, and phone number 😌"
+        "Your spin reward is already unlocked sha. Airtime or data? Pick one 😏"
     ),
 ]
 
@@ -151,12 +151,12 @@ MONEY_REQUEST_BANTER_RECOVERY = [
     (
         "😂 Na small cruise I dey catch.\n\n"
         "No vex. DashBot no dey send money, na airtime and data only.\n"
-        "Drop tribute make I reason your airtime or data 😌"
+        "Drop one funny or honest reason make I reason your airtime or data 😌"
     ),
     (
         "You know say I whine you small 😂\n\n"
         "I be GehGeh student, I no dey send money\n\n"
-        "Send tribute make we continue properly 🔥"
+        "Send one solid airtime/data reason make we continue properly 🔥"
     ),
 ]
 
@@ -176,12 +176,12 @@ MONEY_REQUEST_COMPLAINT_RECOVERY = [
     (
         "😂 Relax, no court case abeg.\n\n"
         "Na small cruise I dey catch. DashBot no dey send money, only airtime and data.\n"
-        "Drop tribute make we move like serious people 😌"
+        "Drop one funny or honest reason make we move like serious people 😌"
     ),
     (
         "No call police for me abeg 😂\n\n"
         "I only whine you small. No money here, na airtime and data full ground.\n"
-        "Send tribute make I sort your reward 🔥"
+        "Send one solid airtime/data reason make I sort your reward 🔥"
     ),
 ]
 
@@ -199,49 +199,44 @@ MONEY_REQUEST_COMPLAINT_RECOVERY_QUALIFIED = [
 
 GREETING_QUALIFIED = (
     "Yoo you're back! 🛸\n"
-    "You've unlocked a Workers' Day reward!\n"
+    "You've unlocked a DashBot raffle reward!\n"
     "Tell me what you want, airtime, data or money.\n"
     "Just tell me the amount, network, and phone number 😏"
 )
 
 HELP_TEXT = (
-    "Drop a tribute to a hardworking person you know."
-    "Name them, talk about their hustle, keep it real.\n\n"
-    "Score *85%+* and you unlock free airtime, data or money. 💰"
+    "To enter the raffle, send one playful reason why you need airtime/data.\n\n"
+    "Make it funny, honest, dramatic, or hilariously real. If the pitch lands, "
+    "the wheel opens."
 )
 
 TRIBUTE_PROMPT_FOR_UNQUALIFIED = (
-    "You wan collect without honouring a hardworking person? Wild 😂\n\n"
-    "Drop a *fire* tribute to someone whose hard work you admire.\n"
-    "Score 85%+ and you unlock a reward! 🔥"
+    "You wan reach the wheel without pitching? Wild 😂\n\n"
+    "Send one funny, honest, or dramatic reason why you need airtime/data today."
 )
 
 TRIBUTE_HOWTO_RESPONSE = (
     "Right here in this WhatsApp chat 📱\n\n"
-    "Just type your tribute and send it. Pick one hardworking person you "
-    "actually know, name them, say what they do, and why you respect their "
-    "grind.\n\n"
-    "Score *85%+* and DashBot unlocks your reward 🎁"
+    "Just send one funny, honest, or dramatic reason why you need airtime/data.\n\n"
+    "If the pitch has small personality, the raffle wheel opens 🎁"
 )
 
 READY_TO_START_RESPONSE = (
     "Let's go! 🔥\n\n"
-    "Drop your tribute now. Pick one hardworking person you know, name "
-    "them, say what they do, and why their grind impresses you.\n\n"
-    "Score *85%+* and you unlock airtime, data, or money. 💰"
+    "Drop your reason now. Funny, honest, dramatic, or hilariously real.\n"
+    "Why do you need airtime/data today?"
 )
 
 TRIBUTE_HOWTO_QUALIFIED_RESPONSE = (
-    "You already past the tribute stage boss 😎\n"
+    "You already passed the entry stage boss 😎\n"
     "Your reward is unlocked. Just tell me amount, network, and phone number."
 )
 
 LEGIT_REASSURANCE_RESPONSE = (
-    "Yes, real airtime and data 💯\n"
+    "Yes boss, real airtime and data 💯\n"
     "Same VTU plug your data vendor uses. Once you unlock, I send straight to "
     "the number you give me.\n\n"
-    "First step is the tribute though. Drop one for a hardworking person you "
-    "know, score *85%+*, and you're in 🔥"
+    "First step is to send one funny, honest, or dramatic reason though."
 )
 
 LEGIT_REASSURANCE_QUALIFIED_RESPONSE = (
@@ -251,9 +246,8 @@ LEGIT_REASSURANCE_QUALIFIED_RESPONSE = (
 )
 
 MONEY_GATE_BEFORE_UNLOCK = (
-    "Why body dey pepper you? Make you calm down small 😂\n\n"
-    "First drop a tribute to a hardworking person you know. Score *85%+* "
-    "and you unlock the reward.\n"
+    "Why body dey pepper you? You go calm down 🌚\n\n"
+    "First drop one funny, honest, or dramatic reason. If it lands, the wheel opens.\n"
     "Then we fit talk airtime, data, or money 💰"
 )
 
@@ -269,31 +263,30 @@ PRODUCT_CLARIFICATION_RECOVERY = (
 )
 
 THANKS_AFTER_CLAIM_RESPONSES = [
-    "You're welcome boss 🙌\nEnjoy am, and Happy Workers' Day! 🎉",
-    "Anytime fam 🙌\nGo tell another hardworking person they're appreciated today 💪",
-    "No wahala 😎 Na you sef try.\nHappy Workers' Day! 🎊",
+    "You're welcome boss 🙌\n\nEnjoy am, DashBot no dey disappoint. Raqib build am well 🎉",
+    "No wahala 😎 Na you sef try.\nEnjoy your raffle win! 🎊",
 ]
 
 GIVEAWAY_PAUSED = (
-    "Giveaway is on a quick break rn ⏸️\n"
+    "Raffle is on a quick break rn ⏸️\n"
     "Check back soon!"
 )
 
 GIFT_ALREADY_CLAIMED = (
-    "No be Gadus be this?! 👀\n\n"
-    "You don collect your gift already nau!\n\n"
-    "One person, one gift. Rest abeg."
+    "You dey go naaaaaaa\n\n"
+    "Na small thing dey vex me abi you never spin? 😏\n\n"
+    "One person, one spin. Rest abeg."
 )
 
 BUDGET_EXHAUSTED = (
     "Ahh, vault don empty 😭\n"
     "Money don burn finish.\n"
-    "Giveaway don finish."
+    "Raffle don finish."
 )
 
 CONFUSED_RESPONSE = (
     "I no understand that one o 🤔\n"
-    "Type *help* to see how DashBot works!"
+    "Type *help* to see how the raffle wheel works!"
 )
 
 MISSING_PHONE = (
@@ -316,7 +309,7 @@ MISSING_DATA_SIZE = (
 )
 
 NON_TEXT_MESSAGE = (
-    "I only read text for now!\n"
+    "Hey, I only read text for now!\n"
 )
 
 # Fun error messages (randomly picked when VTU fails)
@@ -411,7 +404,7 @@ async def root() -> dict:
         "version": "3.0.0",
         "features": [
             "llm_intent_classification",
-            "worker_tribute_scoring",
+            "spin_pitch_scoring",
             "airtime",
             "data",
             "plan_cache",
@@ -445,6 +438,8 @@ async def health_check() -> dict:
 # ── Spin Wheel API ───────────────────────────────────────────────────────────
 
 SPIN_TOKEN_TTL = 1800  # 30 minutes
+SPIN_RATE_LIMIT_TTL = 60
+SPIN_RATE_LIMIT_MAX_ATTEMPTS = 20
 SPIN_PAGE_PATH = Path(__file__).resolve().parent / "static" / "spin.html"
 
 # Delay (seconds) before the post-spin celebration text lands in WhatsApp.
@@ -509,6 +504,60 @@ def _load_spin_token(raw: Any) -> Optional[dict[str, Any]]:
     return data if isinstance(data, dict) else None
 
 
+async def _replace_active_spin_token(
+    wa_phone: str,
+    token: str,
+    token_data: str,
+) -> None:
+    """Keep only one live spin URL per WhatsApp user."""
+    if not redis_client:
+        return
+
+    active_key = f"spin_active:{wa_phone}"
+    previous = await redis_client.get(active_key)
+    if isinstance(previous, bytes):
+        previous = previous.decode("utf-8", errors="ignore")
+
+    if previous and previous != token:
+        with suppress(Exception):
+            await redis_client.delete(f"spin:{previous}")
+
+    await redis_client.set(f"spin:{token}", token_data, ex=SPIN_TOKEN_TTL)
+    await redis_client.set(active_key, token, ex=SPIN_TOKEN_TTL)
+
+
+async def _clear_active_spin_token(wa_phone: str, token: Optional[str] = None) -> None:
+    if not redis_client:
+        return
+
+    active_key = f"spin_active:{wa_phone}"
+    active = await redis_client.get(active_key)
+    if isinstance(active, bytes):
+        active = active.decode("utf-8", errors="ignore")
+
+    if token is None or active == token:
+        await redis_client.delete(active_key)
+
+
+async def _spin_rate_limited(token: str) -> bool:
+    """Basic Redis-backed throttle for repeated spin POST attempts."""
+    if not redis_client:
+        return False
+
+    key = f"spin_rate:{token}"
+    raw = await redis_client.get(key)
+    try:
+        count = int(raw.decode("utf-8") if isinstance(raw, bytes) else raw or 0)
+    except (TypeError, ValueError):
+        count = 0
+
+    if count >= SPIN_RATE_LIMIT_MAX_ATTEMPTS:
+        return True
+
+    await redis_client.set(key, str(count + 1), ex=SPIN_RATE_LIMIT_TTL)
+    return False
+
+
 @app.get("/spin/{token}")
 async def spin_page(token: str):
     """Serve the spinning wheel HTML page for a given token.
@@ -555,6 +604,9 @@ async def spin_wheel(token: str):
     if not redis_client or not user_store or not giveaway_engine:
         raise HTTPException(status_code=503, detail="Service unavailable")
 
+    if await _spin_rate_limited(token):
+        raise HTTPException(status_code=429, detail="Too many spin attempts")
+
     raw = await redis_client.get(f"spin:{token}")
     data = _load_spin_token(raw)
     if data is None:
@@ -578,10 +630,16 @@ async def spin_wheel(token: str):
         raise HTTPException(status_code=404, detail="User not found")
 
     if user.get("gift_claimed"):
+        with suppress(Exception):
+            await redis_client.delete(f"spin:{token}")
+            await _clear_active_spin_token(wa_phone, token)
         raise HTTPException(status_code=409, detail="Gift already claimed")
 
     if user.get("reward_tier"):
         existing_tier = user["reward_tier"]
+        with suppress(Exception):
+            await redis_client.delete(f"spin:{token}")
+            await _clear_active_spin_token(wa_phone, token)
         return JSONResponse(
             status_code=409,
             content={
@@ -606,6 +664,7 @@ async def spin_wheel(token: str):
     # Consume the token only after the tier is committed to the user.
     with suppress(Exception):
         await redis_client.delete(f"spin:{token}")
+        await _clear_active_spin_token(wa_phone, token)
 
     logger.info(
         "User %s spun the web wheel and won ₦%d (token=%s)",
@@ -850,11 +909,11 @@ async def _handle_flow_response(
         await whatsapp_client.send_text_message(wa_phone, GIFT_ALREADY_CLAIMED)
         return
 
-    # Must be qualified to spin (tribute score ≥ 85% or consistent near-miss)
+    # Must be qualified to spin (pitch score ≥ threshold or consistent near-miss)
     if not user.get("is_qualified"):
         await whatsapp_client.send_text_message(
             wa_phone,
-            "You need to send a tribute first! Score 85%+ to unlock the wheel 🎰"
+            "Send one funny, honest, or dramatic airtime/data reason first 🎰"
         )
         return
 
@@ -918,9 +977,9 @@ def _greet(name: Optional[str], template: str) -> str:
 
 OFF_TOPIC_RESPONSES = [
     "Lol we don't do that here 😏\n"
-    "Drop a tribute to a hardworking person and grab your free airtime, data or money.",
+    "Drop one funny airtime/data reason and grab your shot.",
     "That one pass my level fam 😂\n"
-    "I just give out free airtime, data or money for Workers' Day. Send a tribute to start!",
+    "I just run the DashBot raffle wheel. Give me one solid reason you need airtime/data to start!",
 ]
 
 BANTER_RECOVERY_RESPONSES = [
@@ -939,8 +998,8 @@ BANTER_RECOVERY_RESPONSES = [
 
 # Generic response for disrespectful messages
 GENERIC_DEFENSE_RESPONSE = (
-    "No wahala! 😂 Make you calm down and drop a tribute to some hardworking person.\n"
-    "Na free airtime we dey give, no be fight! 🎁"
+    "No wahala! 😂 Make you calm down and drop one solid reason.\n"
+    "Na free airtime I dey give, no be fight! 🎁"
 )
 
 
@@ -1063,39 +1122,39 @@ async def _clear_user_session_context(wa_phone: str) -> None:
 
 
 _TRIBUTE_HOWTO_PATTERNS: tuple[re.Pattern[str], ...] = (
-    # "where do I send / drop / submit my tribute"
+    # "where do I send / drop / submit my pitch"
     re.compile(
         r"\bwhere\b.*\b(?:send|drop|submit|post|put|deliver|address|do\s+i\s+send|"
         r"do\s+i\s+drop|do\s+i\s+submit|should\s+i\s+(?:send|drop|submit|put))\b.*"
-        r"\b(?:tribute|tributes|message|msg|text|wish|wishes)\b"
+        r"\b(?:spin\s+pitch|pitch|raffle\s+entry|entry|message|msg|text|wish|wishes|tribute|tributes)\b"
     ),
-    # "how do I send/submit/drop the tribute"
+    # "how do I send/submit/drop the pitch"
     re.compile(
         r"\bhow\b.*\b(?:do\s+i|can\s+i|should\s+i|to)\b.*"
         r"\b(?:send|drop|submit|post|deliver|enter|give|share)\b.*"
-        r"\b(?:tribute|tributes|message|msg|text|wish|wishes)\b"
+        r"\b(?:spin\s+pitch|pitch|raffle\s+entry|entry|message|msg|text|wish|wishes|tribute|tributes)\b"
     ),
-    # "where to send tribute" / "how to submit tribute"
+    # "where to send pitch" / "how to submit pitch"
     re.compile(
         r"\b(?:where|how)\s+to\s+(?:send|drop|submit|post|put|share|deliver|enter)\b.*"
-        r"\b(?:tribute|tributes|message|msg|text|wish|wishes)\b"
+        r"\b(?:spin\s+pitch|pitch|raffle\s+entry|entry|message|msg|text|wish|wishes|tribute|tributes)\b"
     ),
-    # "do i send the tribute here?", "is it here i type the tribute?"
+    # "do i send the pitch here?", "is it here i type the pitch?"
     # Matches either order so trailing "here" works too.
     re.compile(
-        r"\b(?:here|this\s+chat|this\s+number|whatsapp)\b.*\b(?:tribute|tributes)\b"
+        r"\b(?:here|this\s+chat|this\s+number|whatsapp)\b.*\b(?:spin\s+pitch|pitch|raffle\s+entry|entry|tribute|tributes)\b"
     ),
     re.compile(
-        r"\b(?:tribute|tributes)\b.*\b(?:here|this\s+chat|this\s+number|whatsapp)\b"
+        r"\b(?:spin\s+pitch|pitch|raffle\s+entry|entry|tribute|tributes)\b.*\b(?:here|this\s+chat|this\s+number|whatsapp)\b"
     ),
 )
 
 
 def _is_tribute_howto_question(text: str) -> bool:
-    """True when the user is asking *where* or *how* to submit a tribute.
+    """True when the user is asking *where* or *how* to submit the gate prompt.
 
     The LLM keeps misclassifying these as ``greeting``. They're a narrow,
-    deterministic intent: the user already knows what a tribute is, they
+    deterministic intent: the user already knows what the pitch is, they
     just need to be told to type it in this chat.
     """
     lowered = text.lower().strip()
@@ -1103,8 +1162,10 @@ def _is_tribute_howto_question(text: str) -> bool:
         return False
     if any(p.search(lowered) for p in _TRIBUTE_HOWTO_PATTERNS):
         return True
-    # Short utility phrasings: "where do i send tributes", "where do i submit"
-    if re.search(r"\b(?:where|how)\b", lowered) and "tribute" in lowered:
+    # Short utility phrasings: "where do i send pitch", "where do i submit"
+    if re.search(r"\b(?:where|how)\b", lowered) and re.search(
+        r"\b(?:pitch|entry|tribute)\b", lowered,
+    ):
         if re.search(
             r"\b(?:send|drop|submit|post|give|share|deliver|enter|type)\b",
             lowered,
@@ -1289,6 +1350,112 @@ def _has_purchase_signal(text: str) -> bool:
     if re.search(r"\d", lowered):
         return True
     return bool(_PURCHASE_SIGNAL_NETWORK_PATTERN.search(lowered))
+
+
+_CLAIM_PHONE_PATTERN = re.compile(r"(?:\+?234|0)[\s.\-]*[7-9](?:[\s.\-]*\d){9}")
+
+
+def _extract_claim_phone(text: str) -> Optional[str]:
+    match = _CLAIM_PHONE_PATTERN.search(text)
+    if not match:
+        return None
+    return normalize_phone_number(match.group(0))
+
+
+def _extract_claim_network(text: str) -> Optional[str]:
+    lowered = text.lower()
+    for alias, network in (
+        ("9mobile", "9mobile"),
+        ("9mob", "9mobile"),
+        ("etisalat", "9mobile"),
+        ("airtel", "airtel"),
+        ("mtn", "mtn"),
+        ("glo", "glo"),
+    ):
+        if re.search(rf"\b{re.escape(alias)}\b", lowered):
+            return network
+    return None
+
+
+def _extract_claim_amount(text: str) -> Optional[float]:
+    text_without_phone = _CLAIM_PHONE_PATTERN.sub(" ", text.lower())
+    match = re.search(
+        r"(?:₦|ngn|n)?\s*(\d{2,5})(?:\s*(?:naira|ngn))?\b",
+        text_without_phone,
+    )
+    if not match:
+        return None
+    try:
+        amount = float(match.group(1))
+    except (TypeError, ValueError):
+        return None
+    return amount if 50 <= amount <= 50000 else None
+
+
+def _looks_like_reward_claim_details(text: str) -> bool:
+    """True for airtime/data claim details, not bank-account prank details."""
+    if _looks_like_money_request_details(text):
+        return False
+    return _has_purchase_signal(text) and (
+        _extract_claim_phone(text) is not None
+        or _extract_claim_network(text) is not None
+        or _has_explicit_product_keyword(text)
+        or _extract_data_size_hint_mb(text) is not None
+    )
+
+
+def _looks_like_reward_product_selection(text: str) -> bool:
+    """True when user picks airtime/data after money-prank copy."""
+    lowered = text.lower()
+    if _looks_like_money_request_details(text):
+        return False
+    money_terms = (
+        "money", "cash", "bank", "account", "acct", "opay", "kuda",
+        "palmpay", "moniepoint", "transfer", "alert",
+    )
+    if any(term in lowered for term in money_terms):
+        return False
+    return _has_explicit_product_keyword(text)
+
+
+_PITCH_REASON_DETAIL_PATTERN = re.compile(
+    r"\b(?:because|cos|cuz|to\s+(?:call|message|chat|browse|work|study|"
+    r"submit|attend|reach|contact)|so\s+i\s+(?:can|fit)|finished|finish|"
+    r"don\s+finish|vanish|collected|swallowed|sapa|stranded|urgent|"
+    r"last\s+week|parents?|mum|mom|mummy|mother|dad|daddy|father|family|"
+    r"class|school|work|meeting)\b",
+    re.IGNORECASE,
+)
+
+
+def _looks_like_unqualified_pitch_reason(text: str) -> bool:
+    """Natural airtime/data reason that should be scored as the entry pitch."""
+    words = re.findall(r"\b\w+\b", text.lower())
+    if len(words) < 7:
+        return False
+    if _looks_like_money_request_details(text):
+        return False
+    if not _has_explicit_product_keyword(text):
+        return False
+    return bool(_PITCH_REASON_DETAIL_PATTERN.search(text))
+
+
+def _parse_reward_claim_details(text: str) -> ParsedIntent:
+    data_size_mb = _extract_data_size_hint_mb(text)
+    intent = (
+        "data_purchase"
+        if _has_explicit_data_keyword(text) or data_size_mb is not None
+        else "airtime_purchase"
+    )
+    return ParsedIntent(
+        intent=intent,
+        phone=_extract_claim_phone(text),
+        amount=_extract_claim_amount(text),
+        data_size_mb=data_size_mb,
+        network=_extract_claim_network(text),
+        confidence=0.95,
+        raw_response="deterministic_reward_claim_details",
+    )
 
 
 def _user_history_has_explicit_data_size(
@@ -1653,7 +1820,7 @@ def _should_unlock_on_consistent_near_miss(
     attempt_count: int,
     recent_scores: list[float],
 ) -> bool:
-    if score >= unlock_threshold:
+    if _meets_unlock_threshold(score, unlock_threshold):
         return False
     if attempt_count < 3 or len(recent_scores) < 3:
         return False
@@ -1666,6 +1833,11 @@ def _should_unlock_on_consistent_near_miss(
         and min(recent_three) >= 0.60
         and average_recent >= 0.66
     )
+
+
+def _meets_unlock_threshold(score: float, unlock_threshold: float) -> bool:
+    """Compare score/gate values without DB REAL floating-point surprises."""
+    return score + 1e-6 >= unlock_threshold
 
 
 async def handle_message(
@@ -1729,7 +1901,7 @@ async def handle_message(
                 f"• Gift status: reset\n"
                 f"{tier_line}\n"
                 f"• Tributes: {deleted_wishes} deleted\n\n"
-                f"You're now a fresh user. Send a tribute to start over! 🎉"
+                f"You're now a fresh user. Give me one reason you need airtime/data to start over! 🎉"
             )
         except Exception as exc:
             logger.error("Failed to reset user %s: %s", user_id, exc, exc_info=True)
@@ -1769,7 +1941,7 @@ async def handle_message(
     # These run before the universal greeting branch so the bot answers
     # the actual question instead of repeating the welcome line.
     if _is_tribute_howto_question(text):
-        logger.info("Tribute how-to guardrail hit for %s", sender_phone)
+        logger.info("Gate how-to guardrail hit for %s", sender_phone)
         if reward_tier:
             return TRIBUTE_HOWTO_QUALIFIED_RESPONSE
         return TRIBUTE_HOWTO_RESPONSE
@@ -1782,8 +1954,8 @@ async def handle_message(
 
     # "Let's get started", "I'm ready", "let's go" — the LLM keeps
     # bucketing these as greeting, which makes the bot repeat its
-    # welcome line. Pre-tribute users instead need a punchy nudge to
-    # drop the tribute now. Once a tier is unlocked, fall through so
+    # welcome line. Pre-unlock users instead need a punchy nudge to
+    # drop the pitch now. Once a tier is unlocked, fall through so
     # the regular flow handles their next message.
     if not reward_tier and _is_ready_to_start(text):
         logger.info("Ready-to-start guardrail hit for %s", sender_phone)
@@ -1825,6 +1997,32 @@ async def handle_message(
     if reward_tier and parsed.intent in ("airtime_purchase", "data_purchase"):
         if money_request_context.get("stage") in {"awaiting_details", "roasted", "complaining"}:
             await _clear_money_request_context(sender_phone)
+
+    if (
+        reward_tier
+        and parsed.intent == "money_request"
+        and _looks_like_reward_product_selection(text)
+    ):
+        logger.info(
+            "Reward product selection overrode money_request intent for %s | %s",
+            sender_phone, text[:80],
+        )
+        with suppress(Exception):
+            await _clear_money_request_context(sender_phone)
+        parsed = _parse_reward_claim_details(text)
+
+    if (
+        reward_tier
+        and parsed.intent == "money_request"
+        and _looks_like_reward_claim_details(text)
+    ):
+        logger.info(
+            "Reward claim details overrode money_request intent for %s | %s",
+            sender_phone, text[:80],
+        )
+        with suppress(Exception):
+            await _clear_money_request_context(sender_phone)
+        parsed = _parse_reward_claim_details(text)
 
     if (
         (money_request_context.get("stage") in {"roasted", "complaining"} or _recent_bot_money_roast(convo_history))
@@ -1890,19 +2088,27 @@ async def handle_message(
     if gift_claimed:
         return GIFT_ALREADY_CLAIMED
 
-    # 7. User has NOT unlocked a reward tier: must send a fire tribute
+    # 7. User has NOT unlocked a reward tier: must send a spin pitch
     if not reward_tier:
-        if parsed.intent == "worker_tribute":
+        if parsed.intent in ("spin_pitch", "worker_tribute"):
             return await handle_worker_tribute(user_id, sender_phone, text, message_id, name)
 
         if parsed.intent in ("airtime_purchase", "data_purchase"):
+            if _looks_like_unqualified_pitch_reason(text):
+                logger.info(
+                    "Unqualified airtime/data reason routed as spin pitch for %s | %s",
+                    sender_phone, text[:80],
+                )
+                return await handle_worker_tribute(
+                    user_id, sender_phone, text, message_id, name,
+                )
             return TRIBUTE_PROMPT_FOR_UNQUALIFIED
 
         first = name.split()[0] if name else None
         prefix = f"{first}, send" if first and random.random() < 0.5 else "Send"
         return (
-            f"{prefix} a *tribute* to a hardworking person first to unlock your reward! 🎉\n"
-            "Score 85%+ and you're in! Name someone specific and keep it real 🔥"
+            f"{prefix} one funny, honest, or dramatic reason why you need airtime/data "
+            "to unlock the raffle wheel! 🎉"
         )
 
     # 8. User HAS a reward tier: handle their gift request (bait-and-roast)
@@ -1914,7 +2120,10 @@ async def handle_message(
         # the inference when the user used an explicit product keyword,
         # the previous bot message clearly committed to one product, OR
         # we already saved a purchase context with a kind.
-        if not _has_explicit_product_keyword(text):
+        if (
+            not _has_explicit_product_keyword(text)
+            and parsed.raw_response != "deterministic_reward_claim_details"
+        ):
             ctx_kind = (purchase_context or {}).get("kind")
             inferred_product = _infer_product_from_history(convo_history)
             if ctx_kind not in ("airtime", "data") and inferred_product is None:
@@ -1936,16 +2145,16 @@ async def handle_message(
             purchase_context=purchase_context, convo_history=convo_history,
         )
 
-    if parsed.intent == "worker_tribute":
+    if parsed.intent in ("spin_pitch", "worker_tribute"):
         return (
-            "DashBot loves it! 🥰 You already unlocked your reward!\n"
+            "DashBot loves the pitch! 🥰 You already unlocked your reward!\n"
             'Claim it now! E.g. "Send 200 MTN airtime to 08012345678" 😏'
         )
 
     return CONFUSED_RESPONSE
 
 
-# ── Worker Tribute Handler ───────────────────────────────────────────────────
+# ── Spin Pitch Handler ───────────────────────────────────────────────────────
 
 async def handle_worker_tribute(
     user_id: int,
@@ -1954,7 +2163,7 @@ async def handle_worker_tribute(
     message_id: Optional[str] = None,
     display_name: Optional[str] = None,
 ) -> str:
-    """Score a Workers' Day tribute. Only 85%+ unlocks a reward tier."""
+    """Score a spin pitch. Only strong pitches unlock the raffle wheel."""
     if not intent_classifier or not wish_store or not user_store or not config_store:
         return "Something went wrong. Try again in a moment."
     if not giveaway_engine:
@@ -1963,9 +2172,9 @@ async def handle_worker_tribute(
     config = await config_store.get_config()
     unlock_threshold = float(config.get("reward_unlock_threshold", 0.85))
 
-    wish_result = await intent_classifier.score_tribute(wish_text)
+    wish_result = await intent_classifier.score_spin_pitch(wish_text)
     score = wish_result.score
-    passed = score >= unlock_threshold
+    passed = _meets_unlock_threshold(score, unlock_threshold)
 
     await wish_store.record_tribute(
         user_id=user_id,
@@ -1978,7 +2187,7 @@ async def handle_worker_tribute(
     )
 
     logger.info(
-        "Tribute scored: %.2f (gate=%.2f, unlocked=%s) for user %s | feedback=%s",
+        "Spin pitch scored: %.2f (gate=%.2f, unlocked=%s) for user %s | feedback=%s",
         score, unlock_threshold, passed, sender_phone,
         wish_result.feedback[:80] if wish_result.feedback else "",
     )
@@ -2016,9 +2225,7 @@ async def handle_worker_tribute(
                 "score": score,
                 "created_at": datetime.utcnow().isoformat(),
             })
-            await redis_client.set(
-                f"spin:{spin_token}", token_data, ex=SPIN_TOKEN_TTL,
-            )
+            await _replace_active_spin_token(sender_phone, spin_token, token_data)
 
             spin_url = f"{base_url.rstrip('/')}/spin/{spin_token}"
             logger.info(
@@ -2027,9 +2234,9 @@ async def handle_worker_tribute(
             )
             first_name = display_name.split()[0] if display_name else None
             ack_opener = (
-                f"🔥🔥🔥 THAT TRIBUTE WAS FIRE! Score: {pct}"
+                f"😂 FAIR PITCH! Score: {pct}"
                 if first_name is None
-                else f"🔥🔥🔥 {first_name}, THAT TRIBUTE WAS FIRE! Score: {pct}"
+                else f"😂 {first_name}, FAIR PITCH! Score: {pct}"
             )
             llm_feedback = (wish_result.feedback or "").strip()
             ack_lines = [ack_opener]
@@ -2037,23 +2244,24 @@ async def handle_worker_tribute(
                 ack_lines.append("")
                 ack_lines.append(llm_feedback)
             ack_lines.append("")
-            ack_lines.append("You just unlocked the DashBot Raffle Wheel!")
-            tribute_ack_message = "\n".join(ack_lines)
+            ack_lines.append("The wheel has heard your case. Pitch accepted.")
+            ack_lines.append("Your spin is unlocked. The wheel will lock in your reward.")
+            pitch_ack_message = "\n".join(ack_lines)
 
-            # Send the tribute ack as its own text bubble FIRST so the praise
+            # Send the pitch ack as its own text bubble FIRST so the response
             # is prominent, then the CTA focuses purely on the spin action.
             with suppress(Exception):
                 await whatsapp_client.send_text_message(
-                    sender_phone, tribute_ack_message,
+                    sender_phone, pitch_ack_message,
                 )
 
             await whatsapp_client.send_cta_url_message(
                 to_phone_number=sender_phone,
                 header_text="Time to Spin! 🎡",
                 body_text=(
-                    "Tap below to spin the raffle wheel and reveal "
-                    "what you've won.\n\n"
-                    "One tap. One spin. Good luck"
+                    "Tap below to spin the raffle wheel and lock in "
+                    "your reward.\n\n"
+                    "One tap. One spin. Then come back here to claim."
                 ),
                 button_text="Spin to Win!",
                 url=spin_url,
@@ -2075,7 +2283,7 @@ async def handle_worker_tribute(
 
         unlock_reason = "direct_score" if passed else "consistent_near_miss"
         logger.info(
-            "User %s unlocked Workers' Day tier ₦%d (reason=%s, score=%.2f, recent_scores=%s)",
+            "User %s unlocked raffle tier ₦%d (reason=%s, score=%.2f, recent_scores=%s)",
             sender_phone, tier, unlock_reason, score, recent_scores[:3],
         )
         return GiveawayEngine.get_reward_unlock_response(score, display_name, unlock_reason)
@@ -2083,23 +2291,22 @@ async def handle_worker_tribute(
     if score >= 0.50:
         return GiveawayEngine.get_near_miss_response(score, attempt_count)
 
-    feedback = wish_result.feedback or "Try something more heartfelt!"
+    feedback = wish_result.feedback or "Give me one playful reason the wheel should open for you."
 
     if attempt_count <= 1:
         return (
             f"{feedback}\n"
-            f"Send a proper tribute to a hardworking person! Name someone specific 😊"
+            "Send one funny, honest, or dramatic reason why you need airtime/data."
         )
     elif attempt_count <= 3:
         return (
             f"{feedback}\n"
-            f"Attempt #{attempt_count}. You're close! Just send a real tribute to a hardworking person 💪"
+            f"Attempt #{attempt_count}. You're close! Make the pitch more specific or funny 💪"
         )
     else:
         return (
             f"{feedback}\n"
-            f'Tip: think of one specific person, describe their hard work and what it means to you: '
-            f"a prayer, memory, or creative spin 🌟"
+            f"I see the persistence! Now give the wheel one real reason 💫"
         )
 
 
@@ -2323,7 +2530,7 @@ async def handle_airtime_purchase(
 
         return (
             f"\u20a6{amount:,.0f} {network.upper()} airtime sent to {delivery_phone}! 🎉\n\n"
-            f"Enjoy! It's a Workers' Day treat from raqibcodes 🎉 Tell your friends to come get theirs too!"
+            f"Enjoy! It's a DashBot raffle treat from raqibcodes 🎉 Tell your friends to come get theirs too!"
         )
 
     except DuplicateInProgressError:
@@ -2701,7 +2908,7 @@ async def handle_data_purchase(
 
         return (
             f"{selected.label} {network.upper()} data sent to {delivery_phone}! 🎉\n\n"
-            f"Enjoy! It's a Workers' Day treat from raqibcodes 🎉 Tell your friends to come get theirs too!"
+            f"Enjoy! It's a DashBot raffle treat from raqibcodes 🎉 Tell your friends to come get theirs too!"
         )
 
     except DuplicateInProgressError:

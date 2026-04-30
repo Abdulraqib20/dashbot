@@ -1,5 +1,5 @@
 """
-Giveaway engine for the tiered Workers' Day reward game.
+Giveaway engine for the tiered DashBot raffle.
 
 Manages tier inventory, weighted random tier assignment, overclaim roast
 messages, and near-miss encouragement. Core mechanic: users think they
@@ -273,13 +273,13 @@ class GiveawayEngine:
                 f"{random.choice(followups)}"
             ),
             (
-                f"Omo see this one 😂😂 You wan carry the whole Workers’ Day!\n\n"
+                f"Omo see this one 😂😂 You wan carry the whole raffle budget!\n\n"
                 f"DashBot assigned you *\u20a6{actual_tier:,}*. Still a W though! 🎉\n\n"
                 f"{random.choice(followups)}"
             ),
             (
                 f"Hahaha! The audacity 🙏 You dey request {ask_text} "
-                f"like say na you organise Workers' Day 💀\n\n"
+                f"like say na you fund the raffle 💀\n\n"
                 f"DashBot assigned you *\u20a6{actual_tier:,}*. {random.choice(followups)} ⚡"
             ),
             (
@@ -288,7 +288,7 @@ class GiveawayEngine:
                 f"{random.choice(followups)}"
             ),
             (
-                f"Chai! {ask_text} ke? You think say DashBot dey print money for Workers' Day? 🖨️💀\n\n"
+                f"Chai! {ask_text} ke? You think say DashBot dey print money? 🖨️💀\n\n"
                 f"Your reward na *\u20a6{actual_tier:,}* from DashBot. Manage am! 😂\n\n"
                 f"{random.choice(followups)}"
             ),
@@ -297,12 +297,7 @@ class GiveawayEngine:
 
     @staticmethod
     def get_near_miss_response(score: float, attempt_count: int) -> str:
-        """Encourage users who scored 0.50-0.84 to try harder.
-
-        Copy is bracketed by score band so mid-band attempts get actionable
-        feedback instead of stale "so close" prompts. Attempt count only
-        adjusts the persistence-acknowledgement tone for repeat tries.
-        """
+        """Encourage users whose spin pitch is close but not enough."""
         pct = f"{score:.0%}"
         persistence_prefix = ""
         if attempt_count >= 4:
@@ -312,39 +307,34 @@ class GiveawayEngine:
             responses = [
                 (
                     f"{persistence_prefix}{pct}! You’re right at the door 😫\n\n"
-                    "One more pass: add a specific detail about their daily grind "
-                    "(what time they start, what they sacrifice, a memory you have)."
+                    "One more pass: make the pitch more specific, funny, or dramatic."
                 ),
                 (
                     f"{persistence_prefix}So close! {pct} 🔥\n\n"
-                    "Drop one concrete moment that shows their hard work, "
-                    "and you’re in."
+                    "Give the wheel one sharper reason and you’re in."
                 ),
             ]
         elif score >= 0.65:
             responses = [
                 (
                     f"{persistence_prefix}{pct}. Solid, but DashBot wants *85%+* 🔥\n\n"
-                    "Add a specific detail: their name, their job, one thing they "
-                    "do that you genuinely respect."
+                    "Add one real detail: what happened, why you need the spin, "
+                    "or why today has dealt with you."
                 ),
                 (
-                    f"{persistence_prefix}Score: {pct}. Decent, but make it personal 😌\n\n"
-                    "Tell me a small story: what they sacrifice, how their hustle shows up. "
-                    "That’s what unlocks the reward."
+                    f"{persistence_prefix}Score: {pct}. Decent, but make it punchier 😌\n\n"
+                    "Funny, honest, or dramatic, any one works. Just don’t make it dry."
                 ),
             ]
         else:
             responses = [
                 (
-                    f"{persistence_prefix}Score: {pct}. Your tributes need more meat\n\n"
-                    "Pick ONE real hardworking person you know. Name them, say what "
-                    "they do, and why you respect their grind. Two sentences is enough."
+                    f"{persistence_prefix}Score: {pct}. Your pitch needs more meat\n\n"
+                    "Give me one funny, honest, or dramatic reason why you need airtime/data today."
                 ),
                 (
                     f"{persistence_prefix}{pct}. You’re still warming up 🔥\n\n"
-                    "Forget being fancy. Just answer: who works hard around you, "
-                    "what do they do, and what does it mean to you?"
+                    "Forget being fancy. Give me one funny, honest, or dramatic reason."
                 ),
             ]
         return random.choice(responses)
@@ -364,37 +354,37 @@ class GiveawayEngine:
             responses = [
                 (
                     f"{pct}. DashBot has seen the effort, so I’m letting this one pass 🙏\n\n"
-                    f"{name_bit} just unlocked a Workers’ Day reward!\n"
-                    "Request airtime, data or even money, any amount 😏🎁"
+                    f"{name_bit} just unlocked the raffle wheel!\n"
+                    "Spin first, then claim airtime or data after the wheel lands 🎁"
                 ),
                 (
                     f"{pct}. You kept improving, and that counts 🔥\n\n"
-                    f"{name_bit} earned a Workers’ Day reward ticket!\n"
-                    "Go ahead, request airtime, data or even money 💰"
+                    f"{name_bit} earned a DashBot raffle ticket!\n"
+                    "Spin first, then we talk airtime or data 💰"
                 ),
                 (
                     f"Score: {pct}. Not the full 85%, but the effort is real 🎉\n\n"
-                    f"{name_bit} unlocked a Workers’ Day reward!\n"
-                    "Tell me what you want, airtime, data or even money? Any amount! 😏"
+                    f"{name_bit} unlocked the raffle wheel!\n"
+                    "Spin first and reveal your prize 😏"
                 ),
             ]
             return random.choice(responses)
 
         responses = [
             (
-                f"🔥🔥🔥 THAT TRIBUTE WAS FIRE! Score: {pct}!\n\n"
-                f"{name_bit} just unlocked a Workers’ Day reward!\n"
-                "Request airtime, data or even money, any amount 😏🎁"
+                f"😂 FAIR PITCH! Score: {pct}!\n\n"
+                f"{name_bit} just unlocked the DashBot raffle wheel!\n"
+                "Spin first and reveal your prize 😏🎁"
             ),
             (
-                f"YOOO {pct}!! That hardworking person felt that one! 🥰\n\n"
-                f"{name_bit} earned a Workers’ Day reward ticket!\n"
-                "Go ahead, request airtime, data or even money 💰"
+                f"YOOO {pct}!! The wheel has heard your case 🥰\n\n"
+                f"{name_bit} earned a DashBot raffle ticket!\n"
+                "Spin first, then we talk airtime or data 💰"
             ),
             (
-                f"Score: {pct}! Beautiful! 🎉\n\n"
-                f"{name_bit} unlocked a Workers’ Day reward!\n"
-                "Tell me what you want, airtime, data or even money? Any amount! 😏"
+                f"Score: {pct}! Pitch accepted 🎉\n\n"
+                f"{name_bit} unlocked the raffle wheel!\n"
+                "Spin first and reveal your prize 😏"
             ),
         ]
         return random.choice(responses)
@@ -407,7 +397,7 @@ class GiveawayEngine:
         """Celebrate a confirmed tier win after the wheel has landed.
 
         Distinct from ``get_reward_unlock_response``: that one is the pre-spin
-        tribute acknowledgement and doesn't know the tier yet. This one is
+        pitch acknowledgement and doesn't know the tier yet. This one is
         sent *after* the user has seen the wheel land on a specific amount,
         so it must (a) name the tier, (b) keep the tier as the cap, and
         (c) tell the user how to claim.
@@ -433,5 +423,5 @@ class GiveawayEngine:
     def get_all_tiers_gone_response() -> str:
         """Response when all reward tiers are depleted."""
         return (
-            "Omo! All Workers' Day rewards have been claimed! 😭\n\n"
+            "Omo! All DashBot raffle rewards have been claimed! 😭\n\n"
         )

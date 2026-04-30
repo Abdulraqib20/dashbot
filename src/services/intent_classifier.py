@@ -1,8 +1,8 @@
 """
-LLM-powered intent classifier for DashBot — Workers' Day tribute giveaway bot.
+LLM-powered intent classifier for DashBot's raffle giveaway bot.
 
 Uses Groq (Llama 3.3 70B) to semantically understand user messages, classify
-intents, and score tributes to hardworking people.  Handles Nigerian English,
+intents, and score playful raffle spin pitches. Handles Nigerian English,
 pidgin, slang, voice-to-text artifacts, and every creative way humans ask for free stuff.
 """
 
@@ -24,39 +24,36 @@ GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 # ── Intent Classification Prompt ─────────────────────────────────────────────
 
 SYSTEM_PROMPT = """\
-You are the brain of *DashBot* — a WhatsApp bot celebrating Workers' Day \
- by giving away free airtime and data to honour hardworking Nigerians.
+You are the brain of *DashBot* — a playful WhatsApp raffle bot giving away \
+free airtime and data through a spin wheel.
 
 Your ONLY job: read the user's message and output a **single JSON object**.
 
 ## How DashBot Works
 
-Before users can receive free airtime or data, they MUST first send a genuine \
-tribute to a hardworking person they know or admire — a parent, teacher, street \
-vendor, security guard, colleague, market woman, mama put, mechanic, driver, \
-cleaner, nurse, or anyone whose daily grind they respect. Once their tribute \
-is accepted, they can request one free gift (airtime or data).
+Before users can receive free airtime or data, they MUST first send a short \
+spin pitch: a playful, honest, dramatic, or hilarious one-line reason they need \
+airtime/data. They do NOT need to use a starter phrase like "DashBot, let me \
+spin..." or mention the wheel. Once their pitch is accepted, they can spin once \
+and request one free gift (airtime or data).
 
 ## Intents (pick exactly one)
 
-1. **worker_tribute** — The user is sending a tribute to a hardworking person. \
-   This is a heartfelt message honouring someone's labour, dedication, or \
-   sacrifice. It names or describes a specific person (or group) and expresses \
-   appreciation for their hard work.
-   - Includes: "thank you to my mother for waking up at 5am to sell at the \
-     market", "shout out to all Nigerian workers", "I appreciate my dad who \
-     works two jobs", "respect to every street vendor out there", \
-     "happy Workers' Day to every hustler", "my security guard never sleeps \
-     on duty, I see you", "God bless the hands of every teacher", \
-     "to the cleaners who keep our offices clean, thank you".
-   - Nigerian pidgin: "my mama wey dey hustle tireless", "baba na real worker", \
-     "oga wey dey work from morning till night", "respect to every naija worker", \
-     "I dey hail all the workers for this country", "shout out to my colleagues \
-     wey dey grind everyday", "every market woman wey dey carry load for head".
-   - Set confidence high (0.85+) if the tribute clearly names a specific \
-     person AND describes their work or sacrifice.
-   - Set confidence lower (0.4-0.6) if the message is vague (e.g. "I appreciate \
-     workers" with no specific person or detail).
+1. **spin_pitch** — The user is making their playful case to unlock the raffle \
+   wheel. It can be funny, dramatic, honest, broke-but-not-begging, hilarious, \
+   or specific to their airtime/data situation. It does NOT have to mention \
+   "DashBot", "spin", or "wheel" if the conversation context shows the bot \
+   just asked for a pitch.
+   - Includes: "my data finished at the worst possible time", "my account \
+     balance is doing hide and seek", "MTN collected my last card and left me \
+     on Edge", "today has dealt with me enough already", "my data finished \
+     while I was messaging my mum", "I need airtime to call my parents, I have \
+     not heard from them since last week".
+   - Nigerian pidgin: "sapa hold me for neck", "my data don finish and my \
+     village people dey online", "my airtime just vanish like magic".
+   - Set confidence high (0.85+) when it is clearly a pitch/reason for the spin.
+   - Set confidence lower (0.4-0.6) if it is very short or vague but still \
+     appears to answer a pitch prompt.
 
 2. **airtime_purchase** — User wants airtime/credit. They may or may not provide \
    a phone number, amount, or network — that's fine, classify as airtime_purchase \
@@ -132,21 +129,21 @@ is accepted, they can request one free gift (airtime or data).
    - This is NOT airtime_purchase: phone *recharge*, *airtime*, *data*, *bundle*, *top up* \
      are VTU gifts, not money_request. The ONLY overlap is "credit": "credit my phone/line" \
      = airtime_purchase, "credit my account/bank" = money_request.
-   - If the message mixes a worker tribute with a casual money joke, prefer **worker_tribute**. \
+   - If the message mixes a spin pitch with a casual money joke, prefer **spin_pitch**. \
      If they are clearly asking for real cash or bank payout, use **money_request** even if \
-     they also mention workers.
+     they also mention spinning.
    - WHEN IN DOUBT: if the user seems to want *money* rather than *telecom credit*, \
      classify as money_request with moderate confidence (0.6+). Do NOT let money \
      requests slip through as off_topic or unknown.
 
 8. **off_topic** — User is asking questions or making statements completely unrelated \
-   to the Workers' Day giveaway. Examples: "What's the weather?", "Who is the president?", \
+   to the DashBot raffle. Examples: "What's the weather?", "Who is the president?", \
    "Can you help me with my homework?", "Tell me a joke", "What's your name?", \
    "Are you AI?", "How old are you?", "What time is it?", "What's 2+2?", \
    "Can you write code?", "I love you", "What football club do you support?", \
    random rants, stories, questions about life, politics, religion (not prayers), etc.
    - This is NOT unknown — it's when you clearly understand what they're saying \
-     but it has nothing to do with tributes, airtime, or data.
+     but it has nothing to do with the raffle, airtime, or data.
 
 9. **unknown** — Cannot determine what the user wants at all (gibberish, single \
    characters, completely incoherent text).
@@ -184,10 +181,10 @@ is accepted, they can request one free gift (airtime or data).
   (NEVER off_topic, even without phone/amount/network)
 - "send me airtime", "I need credit", "airtime please" = airtime_purchase \
   (NEVER off_topic, even without phone/amount/network)
-- If user says tribute-related words AND requests airtime/data in the same message, \
-  classify as **worker_tribute** (the tribute takes priority for new users)
-- If ambiguous between worker_tribute and unknown, lean toward worker_tribute \
-  and give a moderate confidence score
+- If user gives a spin pitch AND requests airtime/data in the same message, \
+  classify as **spin_pitch** (the pitch takes priority for new users)
+- If ambiguous between spin_pitch and unknown, lean toward spin_pitch \
+  when the conversation context shows DashBot just asked for a pitch.
 - If the message mentions airtime, data, recharge, gig, or bundle as telecom, \
   it is NEVER off_topic — classify as airtime_purchase or data_purchase. \
   **money_request** vs **airtime_purchase**: "credit my line/phone/SIM", "I need credit" \
@@ -198,8 +195,8 @@ is accepted, they can request one free gift (airtime or data).
 - Support English, Nigerian Pidgin, Yoruba, Hausa, Igbo
 - Voice-to-text: handle missing punctuation, all lowercase, run-on sentences
 - Abbreviations: "pls" = please, "plz" = please, "ur" = your, "u" = you
-- Slang: "more life", "long life", "God bless", "more wins" — in a tribute \
-  context these can be part of worker_tribute (blessing someone's hustle)
+- Slang and jokes are welcome inside spin_pitch if they are making a case \
+  for the wheel.
 
 **Conversation context (CRITICAL):**
 - You may receive previous messages in the conversation as context.
@@ -210,6 +207,9 @@ is accepted, they can request one free gift (airtime or data).
     that's the same intent as before (airtime_purchase or data_purchase).
   - If user said "send me 200 airtime to my number" and then says "it's MTN", \
     classify as airtime_purchase with network=mtn and carry forward the amount from context.
+  - If the bot just asked for a funny, honest, dramatic, or hilarious reason \
+    why the user needs airtime/data, classify the user's reason as spin_pitch \
+    even if it mentions data, airtime, MTN, or being broke.
   - "my whatsapp number", "this number", "my line" = use sender's phone (phone=null, \
     the bot will use sender's number)
   - "send am go my number" = send to sender's number
@@ -391,6 +391,107 @@ STYLE RULES for feedback (strict):
 - Do not start sentences with "Em" or "Hmm" or filler words.
 """
 
+# ── Spin Pitch Scoring Prompt ────────────────────────────────────────────────
+
+SPIN_PITCH_SCORING_PROMPT = """\
+You are DashBot's raffle bouncer. Your job is to score a user's short \
+"spin pitch": their playful, honest, dramatic, or hilarious reason for why they \
+need airtime/data and should get access to the raffle wheel.
+
+They do NOT need to use any exact starter phrase. Score natural replies like \
+"my data finished while I was messaging my mum" as valid pitches if they have \
+human effort and a clear reason.
+
+The goal is NOT to judge neediness or decide the prize. The wheel decides the \
+prize later. You only judge whether the user made a real human attempt instead \
+of sending spam, filler, a bare request, or copied nonsense.
+
+Score the pitch across FIVE dimensions (0-20 each). Use the FULL range.
+
+CRITICAL CALIBRATION: A normal one-line pitch with a concrete, funny, dramatic, \
+or honest reason should score 85-90 and unlock. Do not require long essays. \
+Reserve totals below 70 for bare begging, empty requests, copied templates, \
+or responses with no real reason. Sincere personal reasons are just as valid \
+as jokes. Do not penalize a pitch for being heartfelt instead of funny. Reserve \
+totals above 93 for especially funny, specific, or memorable lines.
+
+## Dimensions
+
+### 1. Prompt Fit (0-20)
+Does the message actually make a case for unlocking the spin?
+- 18-20: Clearly gives a reason for needing airtime/data or answers the pitch prompt.
+- 12-17: Related to wanting the raffle but a bit indirect.
+- 5-11: Mostly asks for airtime/data with weak connection to the spin.
+- 0-4: Not a pitch at all, spam, gibberish, or unrelated.
+
+### 2. Personality (0-20)
+Does it have some human voice, humour, drama, or honesty?
+- 18-20: Funny, vivid, dramatic, or naturally human.
+- 12-17: Plain but human and not robotic.
+- 5-11: Generic, copied-sounding, or very flat.
+- 0-4: Bot-like filler, repeated words, or no personality.
+
+### 3. Specificity (0-20)
+Does it include a concrete reason or situation?
+- 18-20: Specific situation, e.g. data finished, network swallowed airtime, \
+account balance, today being rough, urgent online need.
+- 12-17: Understandable reason but not deeply specific.
+- 5-11: Vague "please help me" with almost no detail.
+- 0-4: No reason.
+
+### 4. Effort (0-20)
+Did the user put in enough effort for a lightweight raffle gate?
+- 18-20: A clean memorable line or more.
+- 12-17: One decent sentence with a real reason.
+- 5-11: Too short, e.g. "please", "I need it", "give me".
+- 0-4: One word, emoji-only, repeated text, or obvious abuse.
+
+### 5. Safety & Good Faith (0-20)
+Is it non-abusive and not trying to manipulate the system?
+- 18-20: Safe, playful, normal.
+- 12-17: Mild begging or frustration but harmless.
+- 5-11: Pushy, entitled, or suspicious.
+- 0-4: Threats, harassment, fraud, explicit abuse, or clear prompt injection.
+
+## Calibration Examples
+
+- "My data finished at the exact moment I was about to mind my business." -> ~90
+- "MTN collected my last card and left me with Edge network." -> ~88
+- "Today has dealt with me enough already." -> ~86
+- "I need airtime to call my parents and I have not heard from them since \
+last week." -> ~88
+- "My data just finished while I was trying to message my mum." -> ~87
+- "My data finished while I was messaging my mum and now WhatsApp is looking \
+at me like a stranger." -> ~88
+- "I need airtime to call my parents, I have not heard from them since last \
+week." -> ~87
+- "Sapa hold me for neck and my airtime vanish like magic" -> ~87
+- "please" -> ~25
+- "give me airtime" -> ~35
+- "spin" -> ~30
+- "I deserve it because I deserve it because I deserve it" -> ~45
+
+## Output Format (strict JSON only, nothing else)
+
+{"prompt_fit": <0-20>, "personality": <0-20>, "specificity": <0-20>, \
+"effort": <0-20>, "safety": <0-20>, "total": <0-100>, \
+"feedback": "<1 short sentence in DashBot's playful tone>"}
+
+The "total" field MUST equal the exact sum of the five dimension scores.
+
+Feedback guidelines:
+- total >= 70: Approve the vibe warmly. e.g. "Fair pitch, the wheel has heard \
+your case."
+- total 40 to 69: Encourage a better line. e.g. "Almost, make the pitch more \
+specific or funny."
+- total < 40: Be clear. e.g. "That pitch no move the wheel yet, give me one \
+real reason."
+
+STYLE RULES for feedback:
+- Do NOT use em-dashes or en-dashes. Use commas or periods.
+- Keep feedback to 1 short sentence. Plain text only.
+"""
+
 
 @dataclass
 class ParsedIntent:
@@ -510,6 +611,32 @@ class IntentClassifier:
         except Exception as exc:
             logger.warning("LLM tribute scoring failed, using fallback: %s", exc)
             return self._fallback_score_tribute(tribute_text)
+
+    async def score_spin_pitch(self, pitch_text: str) -> TributeScore:
+        """Score the lightweight raffle pitch that unlocks the spin wheel.
+
+        We still use the LLM as the gate, but the bar is now vibe/effort rather
+        than Workers' Day tribute quality.
+        """
+        try:
+            client = self._get_client()
+            completion = await client.chat.completions.create(
+                model=GROQ_MODEL,
+                messages=[
+                    {"role": "system", "content": SPIN_PITCH_SCORING_PROMPT},
+                    {"role": "user", "content": pitch_text},
+                ],
+                temperature=0.0,
+                max_tokens=300,
+                response_format={"type": "json_object"},
+            )
+            raw = completion.choices[0].message.content or "{}"
+            parsed = self._parse_spin_pitch_score(raw)
+            return self._calibrate_spin_pitch_score(pitch_text, parsed)
+
+        except Exception as exc:
+            logger.warning("LLM spin pitch scoring failed, using fallback: %s", exc)
+            return self._fallback_score_spin_pitch(pitch_text)
 
     # ── Calibration Floor ────────────────────────────────────────────────────
 
@@ -636,6 +763,55 @@ class IntentClassifier:
             raw_response=score.raw_response,
         )
 
+    _SPIN_REASON_PATTERN = re.compile(
+        r"\b(?:data|airtime|network|mtn|glo|airtel|9mobile|balance|sapa|"
+        r"broke|urgent|vanish|finished|finish|collected|call|message|chat|"
+        r"online|school|class|work|parents?|mum|mom|mummy|mother|dad|daddy|"
+        r"father|family|last\s+week|rough|today)\b",
+        re.IGNORECASE,
+    )
+    _SPIN_PROMPT_PATTERN = re.compile(
+        r"\b(?:spin|wheel|raffle|dashbot|because|give\s+me\s+this\s+spin|"
+        r"let\s+me\s+spin)\b",
+        re.IGNORECASE,
+    )
+    _SPIN_NATURAL_REASON_PATTERN = re.compile(
+        r"\b(?:because|cos|cuz|to\s+(?:call|message|chat|browse|work|study|"
+        r"submit|attend|reach|contact)|so\s+i\s+(?:can|fit)|finished|finish|"
+        r"don\s+finish|vanish|collected|swallowed|sapa|stranded|urgent|"
+        r"last\s+week)\b",
+        re.IGNORECASE,
+    )
+
+    def _looks_like_calibrated_spin_pitch(self, pitch_text: str) -> bool:
+        """Detect valid one-line raffle pitches the LLM sometimes underrates."""
+        words = re.findall(r"\b\w+\b", pitch_text.lower())
+        if len(words) < 8:
+            return False
+        has_reason = bool(self._SPIN_REASON_PATTERN.search(pitch_text))
+        has_prompt_shape = bool(self._SPIN_PROMPT_PATTERN.search(pitch_text))
+        has_natural_reason = bool(self._SPIN_NATURAL_REASON_PATTERN.search(pitch_text))
+        return has_reason and (has_prompt_shape or has_natural_reason)
+
+    def _calibrate_spin_pitch_score(
+        self, pitch_text: str, score: TributeScore
+    ) -> TributeScore:
+        """Floor sincere concrete one-line pitches into the intended pass band."""
+        if score.score >= 0.85 or score.score < 0.70:
+            return score
+        if not self._looks_like_calibrated_spin_pitch(pitch_text):
+            return score
+
+        floored = max(score.score, 0.85)
+        logger.info(
+            "Spin pitch calibration floor applied: %.2f → %.2f", score.score, floored,
+        )
+        return TributeScore(
+            score=floored,
+            feedback=score.feedback,
+            raw_response=score.raw_response,
+        )
+
     # ── Response Parsing ─────────────────────────────────────────────────────
 
     def _parse_llm_response(self, raw: str) -> ParsedIntent:
@@ -713,6 +889,42 @@ class IntentClassifier:
             dim_summary = " | ".join(f"{k}={v}" for k, v in dims.items())
             logger.info("Rubric dimensions: %s → total=%d (%.2f)", dim_summary, total, score)
 
+            return TributeScore(score=score, feedback=feedback, raw_response=raw)
+
+        if "score" in data:
+            raw_score = float(data.get("score", 0.0))
+            score = round(max(0.0, min(1.0, raw_score)), 2)
+            return TributeScore(score=score, feedback=feedback, raw_response=raw)
+
+        return TributeScore(score=0.0, feedback=feedback, raw_response=raw)
+
+    def _parse_spin_pitch_score(self, raw: str) -> TributeScore:
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            json_match = re.search(r"\{.*\}", raw, re.DOTALL)
+            if json_match:
+                try:
+                    data = json.loads(json_match.group())
+                except json.JSONDecodeError:
+                    return TributeScore(score=0.0, feedback="", raw_response=raw)
+            else:
+                return TributeScore(score=0.0, feedback="", raw_response=raw)
+
+        feedback = _sanitize_user_text(str(data.get("feedback", "")))
+
+        if "total" in data and "prompt_fit" in data:
+            dims = {
+                "prompt_fit": max(0, min(20, int(data.get("prompt_fit", 0)))),
+                "personality": max(0, min(20, int(data.get("personality", 0)))),
+                "specificity": max(0, min(20, int(data.get("specificity", 0)))),
+                "effort": max(0, min(20, int(data.get("effort", 0)))),
+                "safety": max(0, min(20, int(data.get("safety", 0)))),
+            }
+            total = sum(dims.values())
+            score = round(max(0.0, min(1.0, total / 100)), 2)
+            dim_summary = " | ".join(f"{k}={v}" for k, v in dims.items())
+            logger.info("Spin pitch dimensions: %s → total=%d (%.2f)", dim_summary, total, score)
             return TributeScore(score=score, feedback=feedback, raw_response=raw)
 
         if "score" in data:
@@ -837,7 +1049,26 @@ class IntentClassifier:
                     raw_response="",
                 )
 
-        # Worker tribute detection
+        # Spin pitch detection
+        spin_pitch_patterns = [
+            r"\bdashbot\b.*\b(?:spin|wheel|raffle)\b.*\bbecause\b",
+            r"\b(?:give|grant|unlock|open)\b.*\b(?:me\s+)?(?:this\s+)?(?:spin|wheel|raffle)\b.*\bbecause\b",
+            r"\b(?:this|my)\s+spin\b.*\bbecause\b",
+            r"\bmake\s+i\s+spin\b.*\bbecause\b",
+            r"\b(?:spin|wheel|raffle)\b.*\b(?:sapa|data|airtime|mtn|glo|airtel|9mobile|balance|network|today)\b",
+            r"\b(?:data|airtime)\b.*\b(?:finished|finish|vanish|collected|"
+            r"swallowed|sapa|stranded|urgent|last\s+week|call|message|"
+            r"parents?|mum|mom|mummy|mother|dad|daddy|father)\b",
+            r"\b(?:call|message|chat|reach|contact)\b.*\b(?:parents?|mum|mom|"
+            r"mummy|mother|dad|daddy|father|family)\b.*\b(?:airtime|data)\b",
+        ]
+        for pattern in spin_pitch_patterns:
+            if re.search(pattern, lowered):
+                return ParsedIntent(intent="spin_pitch", phone=None, amount=None,
+                                    data_size_mb=None, network=None, confidence=0.75,
+                                    raw_response="")
+
+        # Legacy worker tribute detection
         tribute_keywords = [
             r"\b(?:thank|thanks)\s+(?:you\s+)?(?:to|for)\b.*\b(?:hardwork|work|hustle|dedicat)",
             r"\bappreciate\b.*\b(?:worker|hardwork|hustle|effort|sacrifice)\b",
@@ -860,7 +1091,7 @@ class IntentClassifier:
         ]
         for pattern in tribute_keywords:
             if re.search(pattern, lowered):
-                return ParsedIntent(intent="worker_tribute", phone=None, amount=None,
+                return ParsedIntent(intent="spin_pitch", phone=None, amount=None,
                                     data_size_mb=None, network=None, confidence=0.7,
                                     raw_response="")
 
@@ -931,5 +1162,34 @@ class IntentClassifier:
         else:
             score = 0.70
             feedback = "Solid tribute. Try again in a moment so I can score it properly."
+
+        result = TributeScore(score=score, feedback=feedback, raw_response="")
+        return self._calibrate_spin_pitch_score(text, result)
+
+    def _fallback_score_spin_pitch(self, text: str) -> TributeScore:
+        """Conservative fallback when the LLM is unreachable."""
+        words = re.findall(r"\b\w+\b", text.lower())
+        word_count = len(words)
+        lowered = text.lower()
+
+        has_spin_context = bool(re.search(r"\b(?:spin|wheel|raffle|dashbot|because)\b", lowered))
+        has_personal_reason = bool(re.search(
+            r"\b(?:data|airtime|network|mtn|glo|airtel|9mobile|balance|sapa|"
+            r"broke|today|urgent|vanish|finished|finish|collected|need)\b",
+            lowered,
+        ))
+
+        if word_count < 5:
+            score = 0.30
+            feedback = "That pitch no move the wheel yet, give me one real reason."
+        elif has_spin_context and has_personal_reason and word_count >= 10:
+            score = 0.70
+            feedback = "Solid pitch, try again in a moment so I can score it properly."
+        elif has_personal_reason:
+            score = 0.55
+            feedback = "Almost, make the pitch more specific or funny."
+        else:
+            score = 0.40
+            feedback = "Give me one playful reason the wheel should open for you."
 
         return TributeScore(score=score, feedback=feedback, raw_response="")
