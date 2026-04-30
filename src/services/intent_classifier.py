@@ -86,7 +86,15 @@ is accepted, they can request one free gift (airtime or data).
    what do you do, "oya na", "wetin be this", "how far", "what's good".
 
 5. **help** — How to use the bot, what commands, examples, menu, "how e dey work", \
-   "wetin I go type", "help me understand".
+   "wetin I go type", "help me understand". \
+   Also includes "ready to start" type messages that come right after the welcome \
+   screen and are asking the bot to nudge them into the next step. \
+   - English: "let's get started", "let's go", "I'm ready", "I'm in", "let's do this", \
+     "okay let's begin", "ready when you are", "how do I start", "where do I begin". \
+   - Pidgin: "oya na", "make we start", "I dey ready", "na to start be this", \
+     "how we go take start". \
+   These are NOT greetings (the user has already been greeted) — classify as **help** \
+   so the bot can respond with the next step instead of repeating "hi".
 
 6. **balance_check** — Checking the giveaway balance/wallet.
 

@@ -224,6 +224,13 @@ TRIBUTE_HOWTO_RESPONSE = (
     "Score *85%+* and DashBot unlocks your reward 🎁"
 )
 
+READY_TO_START_RESPONSE = (
+    "Let's go! 🔥\n\n"
+    "Drop your tribute now. Pick one hardworking person you know, name "
+    "them, say what they do, and why their grind impresses you.\n\n"
+    "Score *85%+* and you unlock airtime, data, or money. 💰"
+)
+
 TRIBUTE_HOWTO_QUALIFIED_RESPONSE = (
     "You already past the tribute stage boss 😎\n"
     "Your reward is unlocked. Just tell me amount, network, and phone number."
@@ -1376,6 +1383,42 @@ def _is_gratitude_message(text: str) -> bool:
     return True
 
 
+_READY_TO_START_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"\b(?:let'?s|lets)\s+(?:get\s+(?:started|going)|start|begin|"
+        r"go|do\s+(?:this|it))\b"
+    ),
+    re.compile(r"\b(?:i'?m|im|am)\s+(?:ready|in|game|down|set)\b"),
+    re.compile(r"\bready\s+(?:to\s+(?:start|begin|go)|when\s+you)\b"),
+    re.compile(
+        r"^\s*(?:ok(?:ay)?|aight|alright|sure|cool|kk|gotcha|got\s+it|bet|"
+        r"oya|na\s+gode|kalau)[\s,!\.]*"
+        r"(?:let'?s|lets|i'?m|im|na\s+to|ready|begin|start|go)\b"
+    ),
+    re.compile(r"^\s*(?:start|begin|let'?s\s+go|lets\s+go)[\s!\.]*$"),
+    re.compile(r"\bhow\s+do\s+(?:i|we)\s+(?:start|begin|kick\s+off)\b"),
+    re.compile(r"\bna\s+to\s+(?:start|begin)\s+be\s+this\b"),
+    re.compile(r"\bmake\s+we\s+(?:start|begin|go|do\s+(?:this|am))\b"),
+)
+
+
+def _is_ready_to_start(text: str) -> bool:
+    """User signalling 'okay let's begin' after the welcome screen.
+
+    Catches phrases like "let's get started", "let's go", "I'm ready",
+    "ok let's do this", "begin", "ready to start", "how do I start".
+    The LLM keeps bucketing these as ``greeting`` and the bot ends up
+    repeating its welcome line instead of nudging the user into the
+    tribute. Length-bounded so a long sentence containing "let's go"
+    still flows through to the LLM.
+    """
+    stripped = text.strip()
+    if not stripped or len(stripped) > 80:
+        return False
+    lowered = stripped.lower()
+    return any(p.search(lowered) for p in _READY_TO_START_PATTERNS)
+
+
 def _looks_like_money_request_details(text: str) -> bool:
     lowered = text.lower()
 
@@ -1757,6 +1800,15 @@ async def handle_message(
             return LEGIT_REASSURANCE_QUALIFIED_RESPONSE
         return LEGIT_REASSURANCE_RESPONSE
 
+    # "Let's get started", "I'm ready", "let's go" — the LLM keeps
+    # bucketing these as greeting, which makes the bot repeat its
+    # welcome line. Pre-tribute users instead need a punchy nudge to
+    # drop the tribute now. Once a tier is unlocked, fall through so
+    # the regular flow handles their next message.
+    if not reward_tier and _is_ready_to_start(text):
+        logger.info("Ready-to-start guardrail hit for %s", sender_phone)
+        return READY_TO_START_RESPONSE
+
     # Pushback like "but you never asked if it was airtime or data i
     # want na" keeps getting bucketed as money_request by the LLM.
     # Apologise and ask which product instead of running the prank.
@@ -2126,7 +2178,31 @@ async def handle_airtime_purchase(
         )
         parsed.amount = None
 
+    # Spin-locked amount: the user already won a fixed tier on the wheel,
+    # so we never re-ask for an airtime amount. When the message brings
+    # purchase details (network/phone/digits), default the amount to the
+    # won tier silently and continue to fulfillment.
+    if (
+        reward_tier
+        and parsed.amount is None
+        and current_has_purchase_signal
+    ):
+        parsed.amount = float(reward_tier)
+
     if parsed.amount is None:
+        if reward_tier:
+            await _save_purchase_context(
+                sender_phone,
+                {
+                    "kind": "airtime",
+                    "amount": float(reward_tier),
+                    "saved_at": datetime.utcnow().isoformat(),
+                },
+            )
+            return (
+                f"You won *\u20a6{reward_tier:,} airtime*! 🎉\n\n"
+                f"Send the *network* and *phone number* and I'll run it."
+            )
         airtime_options = [
             "\u2022 \u20a650", "\u2022 \u20a6100", "\u2022 \u20a6200",
             "\u2022 \u20a6300", "\u2022 \u20a6500",
@@ -2385,8 +2461,24 @@ async def handle_data_purchase(
         if network and plans_cache and config_store:
             try:
                 plans = await plans_cache.get_all_plans(network=network)
-                display_plans = _get_displayable_data_plans(plans, limit=12)
+                # Spin-locked tier: only show plans the user can actually
+                # claim with their won amount.
+                source_plans = (
+                    [p for p in plans if p.amount <= reward_tier]
+                    if reward_tier
+                    else plans
+                )
+                display_plans = _get_displayable_data_plans(source_plans, limit=12)
                 if display_plans:
+                    if reward_tier:
+                        await _save_purchase_context(
+                            sender_phone,
+                            {
+                                "kind": "data",
+                                "network": network,
+                                "saved_at": datetime.utcnow().isoformat(),
+                            },
+                        )
                     plan_lines = []
                     for p in display_plans:
                         validity = f" ({p.validity_days}d)" if p.validity_days else ""
@@ -2394,13 +2486,38 @@ async def handle_data_purchase(
                             f"\u2022 {p.data_amount_display} \u2014 \u20a6{p.amount:,.0f}{validity}"
                         )
                     plans_list = "\n".join(plan_lines)
+                    if reward_tier:
+                        return (
+                            f"You won *\u20a6{reward_tier:,}*. Here are the "
+                            f"{network.upper()} data plans you can claim:\n\n"
+                            f"{plans_list}\n\n"
+                            f"Pick one and send the *phone number*! 😏"
+                        )
                     return (
                         f"Here are {network.upper()} data plans:\n\n"
                         f"{plans_list}\n\n"
                         f"Tell me which size! 😏"
                     )
+                if reward_tier and plans:
+                    return (
+                        f"No {network.upper()} data plan currently fits your "
+                        f"*\u20a6{reward_tier:,}* reward.\n"
+                        f"Take *\u20a6{reward_tier:,} airtime* instead and enjoy am 😎"
+                    )
             except Exception:
                 pass
+        if reward_tier:
+            await _save_purchase_context(
+                sender_phone,
+                {
+                    "kind": "data",
+                    "saved_at": datetime.utcnow().isoformat(),
+                },
+            )
+            return (
+                f"You won *\u20a6{reward_tier:,} data*! 🎉\n\n"
+                "Which network? *MTN*, *Glo*, *Airtel*, or *9mobile*?"
+            )
         return (
             "Which network do you want data for?\n\n"
             "\u2022 *MTN*\n\u2022 *Glo*\n\u2022 *Airtel*\n\u2022 *9mobile*"
