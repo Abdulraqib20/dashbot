@@ -2189,6 +2189,66 @@ async def handle_message(
     if text_stripped == "/delete_user" and not is_admin:
         return "Nice try 😏 This command is for admins only!"
 
+    if text_stripped == "/balance" and is_admin:
+        if not vtu_service or not vtu_service.api_token:
+            return "VTpass is not configured on this environment."
+        try:
+            wallet = await vtu_service.get_balance()
+        except VTUAPIException as exc:
+            logger.error("Admin /balance: VTpass call failed: %s", exc)
+            return f"VTpass balance check failed: {exc}"
+        except Exception as exc:
+            logger.exception("Admin /balance: unexpected error")
+            return f"Unexpected error checking VTpass: {exc}"
+
+        vtpass_balance = float(wallet.get("balance") or 0.0)
+        env_label = "SANDBOX" if getattr(vtu_service, "is_sandbox", False) else "LIVE"
+
+        try:
+            async with db.pool.acquire() as conn:
+                cfg = await conn.fetchrow(
+                    "SELECT total_budget, total_spent FROM giveaway_config WHERE id = 1"
+                )
+                reserved_row = await conn.fetchrow(
+                    "SELECT COALESCE(SUM(reward_tier), 0) AS reserved, "
+                    "COUNT(*) AS holders "
+                    "FROM users WHERE reward_tier IS NOT NULL AND NOT gift_claimed"
+                )
+        except Exception as exc:
+            logger.exception("Admin /balance: DB read failed")
+            return f"VTpass: ₦{vtpass_balance:,.2f} — but DB read failed: {exc}"
+
+        total_budget = float(cfg["total_budget"] or 0) if cfg else 0.0
+        total_spent  = float(cfg["total_spent"] or 0)  if cfg else 0.0
+        reserved     = float(reserved_row["reserved"] or 0)
+        holders      = int(reserved_row["holders"] or 0)
+        remaining    = max(0.0, total_budget - total_spent - reserved)
+        committed    = total_spent + reserved  # money owed or already paid
+
+        # Drift check: VTpass wallet should hold AT LEAST what we still owe
+        # (committed reservations + future budget room). If it's below the
+        # remaining-budget figure, we'd promise spins we cannot pay out.
+        drift_ok = vtpass_balance + total_spent >= total_budget - 0.01
+        drift_line = (
+            "✅ VTpass has enough to cover the giveaway."
+            if drift_ok
+            else f"⚠️ VTpass short by ₦{(total_budget - total_spent - vtpass_balance):,.2f} — fund the wallet!"
+        )
+
+        return (
+            f"💰 VTpass wallet ({env_label})\n"
+            f"Balance:   ₦{vtpass_balance:,.2f}\n\n"
+            f"📊 Giveaway accounting\n"
+            f"Budget:    ₦{total_budget:,.0f}\n"
+            f"Spent:     ₦{total_spent:,.0f}\n"
+            f"Reserved:  ₦{reserved:,.0f} ({holders} unclaimed win{'s' if holders != 1 else ''})\n"
+            f"Available: ₦{remaining:,.0f}\n\n"
+            f"{drift_line}"
+        )
+
+    if text_stripped == "/balance" and not is_admin:
+        return "Nice try 😏 This command is for admins only!"
+
     if money_request_context.get("stage") == "awaiting_details":
         if text_stripped in {"cancel", "nevermind", "never mind", "leave am", "forget am"}:
             await _clear_money_request_context(sender_phone)
