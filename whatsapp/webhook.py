@@ -2675,7 +2675,7 @@ async def handle_data_purchase(
                 if reward_tier and plans:
                     return (
                         f"No {network.upper()} data plan currently fits your "
-                        f"*\u20a6{reward_tier:,}* reward.\n"
+                        f"*\u20a6{reward_tier:,}* reward.\n\n"
                         f"Take *\u20a6{reward_tier:,} airtime* instead and enjoy am 😎"
                     )
             except Exception:
@@ -2785,7 +2785,7 @@ async def handle_data_purchase(
             )
         return (
             f"{roast}\n\n"
-            f"No {network.upper()} data plan currently fits ₦{reward_tier:,}.\n"
+            f"No {network.upper()} data plan currently fits ₦{reward_tier:,}.\n\n"
             "Take airtime instead and enjoy am 😎"
         )
 
