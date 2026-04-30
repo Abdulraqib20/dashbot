@@ -127,21 +127,21 @@ MONEY_REQUEST_SETUP_RESPONSES = [
 ]
 
 MONEY_REQUEST_DETAIL_NUDGE = (
-    "You never complete am 😏\n"
+    "You never complete am 😏\n\n"
     "Send *amount*, *bank name*, *account number* and *account name*."
 )
 
 MONEY_REQUEST_ROAST_RESPONSES = [
     (
-        "See this clown, you sef drop account details 😭\n\n"
-        "I be GehGeh student, I no dey send money\n\n"
+        "Catch! You sef drop account details 😭\n\n"
+        "I be GehGeh student, I no dey send money.\n\n"
         "I fit reason you airtime and data sha. Drop one solid reason first 😌"
     ),
 ]
 
 MONEY_REQUEST_ROAST_QUALIFIED_RESPONSES = [
     (
-        "See this clown, you sef send account details 😂\n\n"
+        "Lmaoo, you sef send account details 😂\n\n"
         "I be GehGeh student, I no dey send money.\n\n"
         "Your spin reward is already unlocked sha. Airtime or data? Pick one 😏"
     ),
@@ -150,12 +150,12 @@ MONEY_REQUEST_ROAST_QUALIFIED_RESPONSES = [
 MONEY_REQUEST_BANTER_RECOVERY = [
     (
         "😂 Na small cruise I dey catch.\n\n"
-        "No vex. DashBot no dey send money, na airtime and data only.\n"
+        "No vex. DashBot no dey send money, na airtime and data only.\n\n"
         "Drop one funny or honest reason make I reason your airtime or data 😌"
     ),
     (
         "You know say I whine you small 😂\n\n"
-        "I be GehGeh student, I no dey send money\n\n"
+        "I be GehGeh student, I no dey send money.\n\n"
         "Send one solid airtime/data reason make we continue properly 🔥"
     ),
 ]
@@ -163,7 +163,7 @@ MONEY_REQUEST_BANTER_RECOVERY = [
 MONEY_REQUEST_BANTER_RECOVERY_QUALIFIED = [
     (
         "😂 No vex sey I use you catch cruise.\n\n"
-        "But your airtime/data reward is real sha.\n"
+        "But your airtime/data reward is real sha.\n\n"
         "Tell me the amount, network, and phone number."
     ),
     (
@@ -175,12 +175,12 @@ MONEY_REQUEST_BANTER_RECOVERY_QUALIFIED = [
 MONEY_REQUEST_COMPLAINT_RECOVERY = [
     (
         "😂 Relax, no court case abeg.\n\n"
-        "Na small cruise I dey catch. DashBot no dey send money, only airtime and data.\n"
+        "Na small cruise I dey catch. DashBot no dey send money, only airtime and data.\n\n"
         "Drop one funny or honest reason make we move like serious people 😌"
     ),
     (
         "No call police for me abeg 😂\n\n"
-        "I only whine you small. No money here, na airtime and data full ground.\n"
+        "I only whine you small. No money here, na airtime and data full ground.\n\n"
         "Send one solid airtime/data reason make I sort your reward 🔥"
     ),
 ]
@@ -188,7 +188,7 @@ MONEY_REQUEST_COMPLAINT_RECOVERY = [
 MONEY_REQUEST_COMPLAINT_RECOVERY_QUALIFIED = [
     (
         "😂 Relax, no court case abeg.\n\n"
-        "Money na cruise, but your airtime/data reward is unlocked.\n"
+        "Money na cruise, but your airtime/data reward is unlocked.\n\n"
         "Send amount, network, and phone number make I process am."
     ),
     (
@@ -197,11 +197,26 @@ MONEY_REQUEST_COMPLAINT_RECOVERY_QUALIFIED = [
     ),
 ]
 
+MONEY_REQUEST_APOLOGY_RECOVERY = [
+    (
+        "My bad boss 🙏 I'm sorry I called you a clown, that one no land well.\n\n"
+        "Na small cruise I dey catch, no disrespect at all.\n\n"
+        "Drop one funny or honest reason you need airtime or data and the wheel will open."
+    ),
+]
+
+MONEY_REQUEST_APOLOGY_RECOVERY_QUALIFIED = [
+    (
+        "My bad boss 🙏 I'm sorry, I shouldn't have called you a clown, na cruise gone wrong.\n\n"
+        "Your *\u20a6{tier:,}* reward is real and waiting.\n\n"
+        "Tell me the amount, network, and phone number so I can run it."
+    ),
+]
+
 GREETING_QUALIFIED = (
-    "Yoo you're back! 🛸\n"
-    "You've unlocked a DashBot raffle reward!\n"
-    "Tell me what you want, airtime, data or money.\n"
-    "Just tell me the amount, network, and phone number 😏"
+    "Yoo you're back! 🛸\n\n"
+    "You've unlocked a DashBot raffle reward!\n\n"
+    "Pick airtime or data and tell me the amount, network, and phone number 😏"
 )
 
 HELP_TEXT = (
@@ -223,32 +238,32 @@ TRIBUTE_HOWTO_RESPONSE = (
 
 READY_TO_START_RESPONSE = (
     "Let's go! 🔥\n\n"
-    "Drop your reason now. Funny, honest, dramatic, or hilariously real.\n"
+    "Drop your reason now. Funny, honest, dramatic, or hilariously real.\n\n"
     "Why do you need airtime/data today?"
 )
 
 TRIBUTE_HOWTO_QUALIFIED_RESPONSE = (
-    "You already passed the entry stage boss 😎\n"
+    "You already passed the entry stage boss 😎\n\n"
     "Your reward is unlocked. Just tell me amount, network, and phone number."
 )
 
 LEGIT_REASSURANCE_RESPONSE = (
-    "Yes boss, real airtime and data 💯\n"
+    "Yes boss, real airtime and data 💯\n\n"
     "Same VTU plug your data vendor uses. Once you unlock, I send straight to "
     "the number you give me.\n\n"
     "First step is to send one funny, honest, or dramatic reason though."
 )
 
 LEGIT_REASSURANCE_QUALIFIED_RESPONSE = (
-    "Yes boss, real airtime and data 💯\n"
+    "Yes boss, real airtime and data 💯\n\n"
     "You already unlocked. Just tell me the amount, network, and phone "
     "number, and I run it now."
 )
 
 MONEY_GATE_BEFORE_UNLOCK = (
     "Why body dey pepper you? You go calm down 🌚\n\n"
-    "First drop one funny, honest, or dramatic reason. If it lands, the wheel opens.\n"
-    "Then we fit talk airtime, data, or money 💰"
+    "First drop one funny, honest, or dramatic reason. If it lands, the wheel opens.\n\n"
+    "Then we fit talk airtime or data 💰"
 )
 
 AMBIGUOUS_PRODUCT_PROMPT = (
@@ -264,7 +279,7 @@ PRODUCT_CLARIFICATION_RECOVERY = (
 
 THANKS_AFTER_CLAIM_RESPONSES = [
     "You're welcome boss 🙌\n\nEnjoy am, DashBot no dey disappoint. Raqib build am well 🎉",
-    "No wahala 😎 Na you sef try.\nEnjoy your raffle win! 🎊",
+    "No wahala 😎 Na you sef try.\n\nEnjoy your raffle win! 🎊",
 ]
 
 GIVEAWAY_PAUSED = (
@@ -983,17 +998,17 @@ OFF_TOPIC_RESPONSES = [
 ]
 
 BANTER_RECOVERY_RESPONSES = [
-    "No catch feelings, na cruise ejeh 😭"
-    "No vex. Your unlocked cap na *\u20a6{tier:,}*.\n"
+    "No catch feelings, na cruise ejeh 😭\n\n"
+    "No vex. Your unlocked cap na *\u20a6{tier:,}*.\n\n"
     "Pick airtime or data and send number make I run am.",
 
     "I just whine you small, na cruise werey 😂\n\n"
-    "Your valid tier na *\u20a6{tier:,}*.\n"
+    "Your valid tier na *\u20a6{tier:,}*.\n\n"
     "Which one you want? Airtime or data.",
 
     "Na play I dey play, no hard feelings 😌\n\n"
-    "Your unlocked reward na *\u20a6{tier:,}*.\n"
-    "Airtime or data? Which one you want boss make I run am."
+    "Your unlocked reward na *\u20a6{tier:,}*.\n\n"
+    "Airtime or data? Which one you want boss make I run am.",
 ]
 
 # Generic response for disrespectful messages
@@ -1601,16 +1616,99 @@ def _is_money_prank_complaint(text: str) -> bool:
     return any(cue in lowered for cue in cues)
 
 
+_APOLOGY_DEMAND_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\bapolog(?:ise|ize|y|ies|ising|izing)\b"),
+    re.compile(r"\b(?:say|tell\s+me|tell\s+am)\s+sorry\b"),
+    re.compile(r"^\s*sorry\?+\s*$"),
+    re.compile(r"\b(?:that\s+was|that's)\s+(?:rude|disrespectful|insulting|offensive|wrong)\b"),
+    re.compile(r"\bare\s+we\s+mates?\b"),
+    re.compile(r"\byou\s+(?:called|just\s+called|don\s+call)\s+me\b.*\b(?:clown|fool|mumu|idiot|stupid|dumb|joker)\b"),
+    re.compile(r"\bwhy\s+(?:did\s+)?you\s+(?:call|now\s+call)\s+me\s+(?:a\s+)?(?:clown|fool|mumu|idiot|joker)\b"),
+    re.compile(r"\bno\s+call\s+me\s+(?:a\s+)?(?:clown|fool|mumu|idiot|joker)\b"),
+)
+
+
+_REWARD_UPGRADE_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"\b(?:increase|raise|bump|boost|upgrade|increment)\b.*"
+        r"\b(?:to|am|it|the\s+(?:amount|reward|prize|tier))\b"
+    ),
+    re.compile(r"\b(?:make|change)\s+(?:it|am|the\s+(?:amount|reward|prize))\s+(?:to|like)\b"),
+    # Bare "make it 1k" / "make am 2000" (no "to"/"like" connector). Pidgin
+    # often drops the connector entirely, so we accept a numeric amount
+    # directly after the pronoun.
+    re.compile(
+        r"\b(?:make|change)\s+(?:it|am|the\s+(?:amount|reward|prize))\s+"
+        r"\d+(?:[.,]?\d+)?\s*(?:k|naira|n|ngn|\u20a6)?\b"
+    ),
+    re.compile(r"\b(?:increase|raise|bump|boost|upgrade|increment)\s+(?:it|am|the\s+(?:amount|reward|prize|tier))\b"),
+    re.compile(r"\b(?:too|so)\s+(?:small|tiny|little|low|few)\b"),
+    re.compile(r"\b(?:small|low)\s+(?:pass|too\s+much)\b"),
+    re.compile(r"\b(?:add|give)\s+(?:me\s+)?(?:more|extra|small\s+small)\b"),
+    re.compile(r"\b(?:double|triple|two\s+times|three\s+times)\s+(?:it|am|that)\b"),
+    re.compile(r"\bcan\s+you\s+(?:make|give|do|increase|upgrade|raise)\b.*\b\d"),
+)
+
+
+def _is_reward_upgrade_request(text: str) -> bool:
+    """User is asking for a bigger reward than their unlocked tier.
+
+    Catches the post-spin "100 naira is too small, can you increase it to
+    1k" pattern. The LLM keeps classifying these as ``money_request``,
+    which restarts the bank-prank setup the user already lived through.
+    These messages should land in the overclaim flow (which surfaces the
+    real tier and the next claim step) instead.
+
+    Returns ``False`` when the message looks like real bank-account
+    details so a stale "I want 5k to my opay 0123456789" still goes
+    through the proper money-request path.
+    """
+    if _looks_like_money_request_details(text):
+        return False
+    stripped = text.strip()
+    if not stripped or len(stripped) > 200:
+        return False
+    lowered = stripped.lower()
+    return any(p.search(lowered) for p in _REWARD_UPGRADE_PATTERNS)
+
+
+def _is_apology_demand(text: str) -> bool:
+    """User is asking the bot to apologize, typically after the money roast.
+
+    The money-prank ``roasted`` stage drops "see this clown" copy. When the
+    user pushes back ("why did you call me a clown", "apologise first",
+    "tell me sorry"), the LLM keeps giving dismissive replies like "no
+    need for sorry o". This deterministic catcher routes those messages
+    through a real apology + redirect path so we own the repair instead
+    of the LLM.
+    """
+    stripped = text.strip()
+    if not stripped or len(stripped) > 200:
+        return False
+    lowered = stripped.lower()
+    return any(p.search(lowered) for p in _APOLOGY_DEMAND_PATTERNS)
+
+
 def _recent_bot_money_roast(convo_history: Optional[list[dict[str, str]]]) -> bool:
     if not convo_history:
         return False
 
+    # The LLM craft now generates novel phrasings of the roast on top of
+    # the static templates, so the markers cover both the original static
+    # copy and the patterns the model actually emits in production logs
+    # ("see this clown", "I be GehGeh student", "no money here boss",
+    # "lmaoo you actually fell for it", etc.).
     roast_markers = (
         "i no dey send money",
         "dashbot no dey send money",
-        "no money here boss",
+        "no money here",
         "you sef send account details",
+        "you sef drop account details",
         "who tell you say bot dey do bank transfer",
+        "see this clown",
+        "i be gehgeh student",
+        "you actually fell for it",
+        "na cruise i dey catch",
     )
 
     for exchange in reversed(convo_history[-3:]):
@@ -1618,6 +1716,83 @@ def _recent_bot_money_roast(convo_history: Optional[list[dict[str, str]]]) -> bo
         if any(marker in bot_msg for marker in roast_markers):
             return True
     return False
+
+
+async def _craft_money_reply_or_static(
+    *,
+    user_message: str,
+    stage: str,
+    reward_tier: Optional[int],
+    static_unqualified: list[str],
+    static_qualified: Optional[list[str]] = None,
+) -> str:
+    """Try the LLM money-prank reply; fall back to the static templates.
+
+    Centralises the LLM-or-template choice so each stage in
+    ``_handle_money_request`` stays a single readable line. The LLM gets
+    the user's actual message + the stage label and returns a
+    tone-matched reply (heartfelt, demanding, joking, etc.). Empty
+    string from the LLM = use the original static lists.
+    """
+    if intent_classifier is not None:
+        with suppress(Exception):
+            llm_reply = await intent_classifier.craft_money_request_reply(
+                user_message,
+                stage=stage,
+                qualified=bool(reward_tier),
+                tier_amount=reward_tier,
+            )
+            if isinstance(llm_reply, str) and llm_reply.strip():
+                return llm_reply
+
+    if reward_tier and static_qualified:
+        return random.choice(static_qualified)
+    return random.choice(static_unqualified)
+
+
+async def _craft_overclaim_or_static(
+    *,
+    user_message: str,
+    requested_amount: float,
+    actual_tier: int,
+    product_type: Optional[str],
+    requested_item: Optional[str] = None,
+) -> str:
+    """Tone-match the bait-and-roast for an over-ask, fall back to the static roast.
+
+    Sends the user's actual ask + their real tier to the LLM so the
+    roast intensity matches their tone (demanding gets harder, polite
+    gets softer, heartfelt gets solidarity). If the LLM is unavailable
+    or returns nothing usable, we fall back to
+    ``GiveawayEngine.get_overclaim_roast`` so the user always sees the
+    tier reveal and a clear next step.
+    """
+    if requested_item:
+        requested_text = requested_item
+    elif product_type == "airtime":
+        requested_text = f"\u20a6{requested_amount:,.0f} airtime"
+    elif product_type == "data":
+        requested_text = f"\u20a6{requested_amount:,.0f} data"
+    else:
+        requested_text = f"\u20a6{requested_amount:,.0f}"
+
+    if intent_classifier is not None:
+        with suppress(Exception):
+            llm_reply = await intent_classifier.craft_overclaim_roast(
+                user_message,
+                requested_text=requested_text,
+                actual_tier=int(actual_tier),
+                product_type=product_type,
+            )
+            if isinstance(llm_reply, str) and llm_reply.strip():
+                return llm_reply
+
+    return GiveawayEngine.get_overclaim_roast(
+        requested_amount,
+        int(actual_tier),
+        requested_item=requested_item,
+        product_type=product_type,
+    )
 
 
 async def _handle_money_request(
@@ -1639,10 +1814,24 @@ async def _handle_money_request(
                 },
                 ttl=MONEY_REQUEST_ROASTED_CONTEXT_TTL,
             )
-            if reward_tier:
-                return random.choice(MONEY_REQUEST_ROAST_QUALIFIED_RESPONSES)
-            return random.choice(MONEY_REQUEST_ROAST_RESPONSES)
+            return await _craft_money_reply_or_static(
+                user_message=text,
+                stage="roasted",
+                reward_tier=reward_tier,
+                static_unqualified=MONEY_REQUEST_ROAST_RESPONSES,
+                static_qualified=MONEY_REQUEST_ROAST_QUALIFIED_RESPONSES,
+            )
         logger.info("Money prank awaiting-details nudge hit for %s", sender_phone)
+        if intent_classifier is not None:
+            with suppress(Exception):
+                nudge = await intent_classifier.craft_money_request_reply(
+                    text,
+                    stage="awaiting_details_nudge",
+                    qualified=bool(reward_tier),
+                    tier_amount=reward_tier,
+                )
+                if isinstance(nudge, str) and nudge.strip():
+                    return nudge
         return MONEY_REQUEST_DETAIL_NUDGE
 
     if money_ctx.get("stage") in {"roasted", "complaining"} or _recent_bot_money_roast(convo_history):
@@ -1656,9 +1845,13 @@ async def _handle_money_request(
                 },
                 ttl=MONEY_REQUEST_ROASTED_CONTEXT_TTL,
             )
-            if reward_tier:
-                return random.choice(MONEY_REQUEST_COMPLAINT_RECOVERY_QUALIFIED)
-            return random.choice(MONEY_REQUEST_COMPLAINT_RECOVERY)
+            return await _craft_money_reply_or_static(
+                user_message=text,
+                stage="complaint_recovery",
+                reward_tier=reward_tier,
+                static_unqualified=MONEY_REQUEST_COMPLAINT_RECOVERY,
+                static_qualified=MONEY_REQUEST_COMPLAINT_RECOVERY_QUALIFIED,
+            )
 
         if _is_money_prank_banter(text):
             logger.info("Money prank recovery hit for %s", sender_phone)
@@ -1670,9 +1863,13 @@ async def _handle_money_request(
                 },
                 ttl=MONEY_REQUEST_ROASTED_CONTEXT_TTL,
             )
-            if reward_tier:
-                return random.choice(MONEY_REQUEST_BANTER_RECOVERY_QUALIFIED)
-            return random.choice(MONEY_REQUEST_BANTER_RECOVERY)
+            return await _craft_money_reply_or_static(
+                user_message=text,
+                stage="banter_recovery",
+                reward_tier=reward_tier,
+                static_unqualified=MONEY_REQUEST_BANTER_RECOVERY,
+                static_qualified=MONEY_REQUEST_BANTER_RECOVERY_QUALIFIED,
+            )
 
     logger.info("Money prank setup hit for %s", sender_phone)
     await _save_money_request_context(
@@ -1682,7 +1879,12 @@ async def _handle_money_request(
             "started_at": datetime.utcnow().isoformat(),
         },
     )
-    return random.choice(MONEY_REQUEST_SETUP_RESPONSES)
+    return await _craft_money_reply_or_static(
+        user_message=text,
+        stage="setup",
+        reward_tier=reward_tier,
+        static_unqualified=MONEY_REQUEST_SETUP_RESPONSES,
+    )
 
 
 def _is_reward_banter(text_lower: str) -> bool:
@@ -1933,7 +2135,30 @@ async def handle_message(
     if gift_claimed:
         if _is_gratitude_message(text):
             logger.info("Gratitude guardrail hit for claimed user %s", sender_phone)
+            # Match the warmth/energy of the thanks (brief vs. effusive vs.
+            # cheeky vs. heartfelt) instead of always firing the same two
+            # canned lines. Falls back to THANKS_AFTER_CLAIM_RESPONSES if
+            # the LLM is unavailable.
+            if intent_classifier is not None:
+                with suppress(Exception):
+                    thanks_reply = await intent_classifier.craft_thanks_reply(
+                        text,
+                        claimed=True,
+                        tier_amount=reward_tier,
+                    )
+                    if isinstance(thanks_reply, str) and thanks_reply.strip():
+                        return thanks_reply
             return random.choice(THANKS_AFTER_CLAIM_RESPONSES)
+
+        # Tone-match the close-out for a user who has already claimed and
+        # is now coming back asking for more, complaining about the tier,
+        # or sharing heartfelt context. The static "You dey go naaaaaaa"
+        # template stays as the silent fallback.
+        if intent_classifier is not None:
+            with suppress(Exception):
+                claimed_reply = await intent_classifier.craft_already_claimed_reply(text)
+                if isinstance(claimed_reply, str) and claimed_reply.strip():
+                    return claimed_reply
         return GIFT_ALREADY_CLAIMED
 
     # 4a. Deterministic guardrails for questions the LLM frequently
@@ -1948,6 +2173,18 @@ async def handle_message(
 
     if _is_legit_question(text):
         logger.info("Legit-question guardrail hit for %s", sender_phone)
+        # Tone-match the "is this real?" reassurance to the user's actual
+        # phrasing (skeptical, curious, excited, pidgin). Falls back to
+        # the static templates if the LLM is unavailable.
+        if intent_classifier is not None:
+            with suppress(Exception):
+                legit_reply = await intent_classifier.craft_legit_reassurance_reply(
+                    text,
+                    qualified=bool(reward_tier),
+                    tier_amount=reward_tier,
+                )
+                if isinstance(legit_reply, str) and legit_reply.strip():
+                    return legit_reply
         if reward_tier:
             return LEGIT_REASSURANCE_QUALIFIED_RESPONSE
         return LEGIT_REASSURANCE_RESPONSE
@@ -1980,6 +2217,18 @@ async def handle_message(
     # warmly when the user has either unlocked a tier or already claimed.
     if reward_tier and _is_gratitude_message(text):
         logger.info("Gratitude guardrail hit for %s", sender_phone)
+        # Match the warmth/energy of the thanks. For a user who has
+        # unlocked but not yet claimed, the LLM also gently nudges them
+        # toward the claim flow (amount, network, phone number).
+        if intent_classifier is not None:
+            with suppress(Exception):
+                thanks_reply = await intent_classifier.craft_thanks_reply(
+                    text,
+                    claimed=False,
+                    tier_amount=reward_tier,
+                )
+                if isinstance(thanks_reply, str) and thanks_reply.strip():
+                    return thanks_reply
         return random.choice(THANKS_AFTER_CLAIM_RESPONSES)
 
     # 4b. Handle universal intents (work regardless of user state)
@@ -2025,6 +2274,55 @@ async def handle_message(
         parsed = _parse_reward_claim_details(text)
 
     if (
+        reward_tier
+        and parsed.intent == "money_request"
+        and _is_reward_upgrade_request(text)
+    ):
+        logger.info(
+            "Reward upgrade ask overrode money_request intent for %s | %s",
+            sender_phone, text[:80],
+        )
+        with suppress(Exception):
+            await _clear_money_request_context(sender_phone)
+        upgrade_amount = float(parsed.amount) if parsed.amount else float(reward_tier) * 10
+        upgrade_product = (purchase_context or {}).get("kind") if purchase_context else None
+        if upgrade_product not in ("airtime", "data"):
+            upgrade_product = _infer_product_from_history(convo_history)
+        return await _craft_overclaim_or_static(
+            user_message=text,
+            requested_amount=upgrade_amount,
+            actual_tier=int(reward_tier),
+            product_type=upgrade_product,
+        )
+
+    if (
+        (money_request_context.get("stage") in {"roasted", "complaining"} or _recent_bot_money_roast(convo_history))
+        and _is_apology_demand(text)
+        and parsed.intent != "airtime_purchase"
+        and parsed.intent != "data_purchase"
+    ):
+        logger.info("Money prank apology repair hit for %s via router", sender_phone)
+        await _save_money_request_context(
+            sender_phone,
+            {
+                "stage": "complaining",
+                "complaining_at": datetime.utcnow().isoformat(),
+            },
+            ttl=MONEY_REQUEST_ROASTED_CONTEXT_TTL,
+        )
+        static_qualified = [
+            tpl.format(tier=int(reward_tier))
+            for tpl in MONEY_REQUEST_APOLOGY_RECOVERY_QUALIFIED
+        ] if reward_tier else None
+        return await _craft_money_reply_or_static(
+            user_message=text,
+            stage="apology_repair",
+            reward_tier=reward_tier,
+            static_unqualified=MONEY_REQUEST_APOLOGY_RECOVERY,
+            static_qualified=static_qualified,
+        )
+
+    if (
         (money_request_context.get("stage") in {"roasted", "complaining"} or _recent_bot_money_roast(convo_history))
         and _is_money_prank_complaint(text)
         and not (reward_tier and parsed.intent in ("airtime_purchase", "data_purchase"))
@@ -2038,7 +2336,13 @@ async def handle_message(
             },
             ttl=MONEY_REQUEST_ROASTED_CONTEXT_TTL,
         )
-        return random.choice(MONEY_REQUEST_COMPLAINT_RECOVERY)
+        return await _craft_money_reply_or_static(
+            user_message=text,
+            stage="complaint_recovery",
+            reward_tier=reward_tier,
+            static_unqualified=MONEY_REQUEST_COMPLAINT_RECOVERY,
+            static_qualified=MONEY_REQUEST_COMPLAINT_RECOVERY_QUALIFIED,
+        )
 
     if (
         (money_request_context.get("stage") in {"roasted", "complaining"} or _recent_bot_money_roast(convo_history))
@@ -2054,7 +2358,13 @@ async def handle_message(
             },
             ttl=MONEY_REQUEST_ROASTED_CONTEXT_TTL,
         )
-        return random.choice(MONEY_REQUEST_BANTER_RECOVERY)
+        return await _craft_money_reply_or_static(
+            user_message=text,
+            stage="banter_recovery",
+            reward_tier=reward_tier,
+            static_unqualified=MONEY_REQUEST_BANTER_RECOVERY,
+            static_qualified=MONEY_REQUEST_BANTER_RECOVERY_QUALIFIED,
+        )
 
     if parsed.intent == "money_request":
         # Pre-unlock: don't ask for bank details. Money is bait that only
@@ -2064,6 +2374,19 @@ async def handle_message(
             logger.info("Money gate (pre-unlock) hit for %s", sender_phone)
             with suppress(Exception):
                 await _clear_money_request_context(sender_phone)
+            # Tone-match the gate to whatever the user said: heartfelt
+            # asks ("my mum is sick") get gentle treatment, demanding
+            # asks get a firmer push back, but the gate still holds.
+            if intent_classifier is not None:
+                with suppress(Exception):
+                    gated_reply = await intent_classifier.craft_money_request_reply(
+                        text,
+                        stage="gate_before_unlock",
+                        qualified=False,
+                        tier_amount=None,
+                    )
+                    if isinstance(gated_reply, str) and gated_reply.strip():
+                        return gated_reply
             return MONEY_GATE_BEFORE_UNLOCK
         return await _handle_money_request(sender_phone, text, convo_history, reward_tier)
 
@@ -2075,6 +2398,21 @@ async def handle_message(
         await _clear_money_request_context(sender_phone)
 
     if parsed.intent == "off_topic":
+        # Tone-match the off-topic reply to whatever the user actually said
+        # (gym update, "are you real", post-prank vexing, sweet message,
+        # abusive line, etc.) instead of always firing the same fixed
+        # template. The LLM also handles the qualified-user banter-recovery
+        # branch, so we collapse both legacy paths into a single call.
+        if intent_classifier is not None:
+            with suppress(Exception):
+                emotion_reply = await intent_classifier.craft_off_topic_reply(
+                    text,
+                    qualified=bool(reward_tier),
+                    tier_amount=reward_tier,
+                )
+                if isinstance(emotion_reply, str) and emotion_reply.strip():
+                    return emotion_reply
+
         if reward_tier and _is_reward_banter(text.lower()):
             return random.choice(BANTER_RECOVERY_RESPONSES).format(tier=reward_tier)
 
@@ -2464,16 +2802,25 @@ async def handle_airtime_purchase(
 
     amount = parsed.amount
 
-    # Bait-and-roast: check against user's hidden reward tier
+    # Bait-and-roast: check against user's hidden reward tier. The
+    # overclaim roast is now tone-matched to the user's actual ask
+    # (demanding gets harder, polite gets softer, heartfelt gets
+    # solidarity) with the static templates as a fallback.
     if reward_tier and amount > reward_tier:
-        return GiveawayEngine.get_overclaim_roast(
-            amount, reward_tier, product_type="airtime"
+        return await _craft_overclaim_or_static(
+            user_message=text,
+            requested_amount=amount,
+            actual_tier=reward_tier,
+            product_type="airtime",
         )
 
     max_gift = await config_store.get_max_gift_amount()
     if amount > max_gift:
-        return GiveawayEngine.get_overclaim_roast(
-            amount, reward_tier or int(max_gift), product_type="airtime"
+        return await _craft_overclaim_or_static(
+            user_message=text,
+            requested_amount=amount,
+            actual_tier=reward_tier or int(max_gift),
+            product_type="airtime",
         )
 
     if amount < 50:
@@ -2838,13 +3185,17 @@ async def handle_data_purchase(
             limit=5,
         )
 
-    # Bait-and-roast: check plan cost against user's hidden reward tier
+    # Bait-and-roast: check plan cost against user's hidden reward tier.
+    # The roast itself is tone-matched to the user's actual ask. The
+    # affordable-plans block is appended deterministically so the user
+    # always sees concrete plans they can take instead.
     if reward_tier and selected.amount > reward_tier:
-        roast = GiveawayEngine.get_overclaim_roast(
-            selected.amount,
-            reward_tier,
-            requested_item=f"{selected.data_amount_display} for ₦{selected.amount:,.0f}",
+        roast = await _craft_overclaim_or_static(
+            user_message=text,
+            requested_amount=selected.amount,
+            actual_tier=reward_tier,
             product_type="data",
+            requested_item=f"{selected.data_amount_display} for \u20a6{selected.amount:,.0f}",
         )
         if affordable_plans:
             plan_lines = "\n".join(
@@ -2864,11 +3215,12 @@ async def handle_data_purchase(
 
     max_gift = await config_store.get_max_gift_amount()
     if selected.amount > max_gift:
-        return GiveawayEngine.get_overclaim_roast(
-            selected.amount,
-            reward_tier or int(max_gift),
-            requested_item=f"{selected.data_amount_display} for ₦{selected.amount:,.0f}",
+        return await _craft_overclaim_or_static(
+            user_message=text,
+            requested_amount=selected.amount,
+            actual_tier=reward_tier or int(max_gift),
             product_type="data",
+            requested_item=f"{selected.data_amount_display} for \u20a6{selected.amount:,.0f}",
         )
 
     await _save_purchase_context(
