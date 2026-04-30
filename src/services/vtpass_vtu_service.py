@@ -92,15 +92,17 @@ class VTPassVTUService:
         self.secret_key = os.getenv("VTPASS_SECRET_KEY")
         self.public_key = os.getenv("VTPASS_PUBLIC_KEY")
 
+        # Auto-select sandbox or live based on environment
+        env = os.getenv("ENVIRONMENT", "local").strip().lower()
+        is_prod = env == "production"
+
         # Expose api_token for compatibility checks (webhook.py checks vtu_service.api_token)
         self.api_token = self.api_key
 
         if not self.api_key:
             logger.warning("VTPASS_API_KEY not set - VTU features disabled")
 
-        # Auto-select sandbox or live based on environment
-        env = os.getenv("ENVIRONMENT", "local").strip().lower()
-        default_url = self.LIVE_BASE_URL if env == "production" else self.SANDBOX_BASE_URL
+        default_url = self.LIVE_BASE_URL if is_prod else self.SANDBOX_BASE_URL
 
         self.base_url = os.getenv("VTPASS_BASE_URL", default_url).rstrip("/")
         self.is_sandbox = "sandbox" in self.base_url

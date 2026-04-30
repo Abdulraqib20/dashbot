@@ -1647,6 +1647,18 @@ _REWARD_UPGRADE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\b(?:add|give)\s+(?:me\s+)?(?:more|extra|small\s+small)\b"),
     re.compile(r"\b(?:double|triple|two\s+times|three\s+times)\s+(?:it|am|that)\b"),
     re.compile(r"\bcan\s+you\s+(?:make|give|do|increase|upgrade|raise)\b.*\b\d"),
+    # Size-complaint phrasing — implicit upgrade asks that don't use an
+    # explicit "increase" verb. Catches the production log: "50 naira cant
+    # last to call", "ended up giving me just 50 naira", "this airtime no
+    # go reach", "small no go do".
+    re.compile(r"\bcan'?t\s+last\b"),
+    re.compile(r"\b(?:no|wont|won'?t|can'?t|cannot)\s+(?:go\s+)?reach\b"),
+    re.compile(r"\bcan'?t\s+(?:even\s+)?(?:make|do|call|buy|cover|last)\b"),
+    re.compile(r"\bended\s+up\s+(?:giving|sending|dashing)\s+(?:me\s+)?(?:just|only)\b"),
+    re.compile(r"\b(?:gave|sent|dashed)\s+me\s+(?:just|only)\s+\d"),
+    re.compile(r"\b(?:just|only)\s+\d+\s*(?:naira|n|ngn|\u20a6)\b"),
+    re.compile(r"\b(?:this|na)\s+small\s+(?:money|airtime|data|reward|prize|change)\b"),
+    re.compile(r"\bsmall\s+(?:no\s+go|wont|won'?t|can'?t|cannot)\b"),
 )
 
 
@@ -1792,6 +1804,41 @@ async def _craft_overclaim_or_static(
         int(actual_tier),
         requested_item=requested_item,
         product_type=product_type,
+    )
+
+
+async def _craft_qualified_repitch_or_static(
+    *,
+    user_message: str,
+    reward_tier: int,
+) -> str:
+    """Tone-match a qualified user re-pitching, with a tier-aware static fallback.
+
+    The previous static branch always responded with a celebratory
+    "DashBot loves the pitch! \U0001f970 You already unlocked your reward!"
+    plus a hardcoded "Send 200 MTN airtime" example. That misfired in two
+    ways: (1) tone-deaf when the user was actually complaining about
+    their reward, and (2) misleading the example to \u20a6200 even when the
+    user's real tier was \u20a650 or \u20a6500.
+
+    The LLM craft now reads the actual message and uses the real tier
+    everywhere. The static fallback keeps the same property by
+    interpolating ``reward_tier`` into the example.
+    """
+    tier_int = int(reward_tier)
+    if intent_classifier is not None:
+        with suppress(Exception):
+            llm_reply = await intent_classifier.craft_qualified_repitch_reply(
+                user_message,
+                tier_amount=tier_int,
+            )
+            if isinstance(llm_reply, str) and llm_reply.strip():
+                return llm_reply
+
+    return (
+        f"You already unlocked your *\u20a6{tier_int}* reward boss \U0001f64c\n\n"
+        f'Drop the claim like this: *Send {tier_int} MTN airtime to 08012345678* '
+        "and I run it."
     )
 
 
@@ -2022,6 +2069,23 @@ def _should_unlock_on_consistent_near_miss(
     attempt_count: int,
     recent_scores: list[float],
 ) -> bool:
+    """Soft-unlock for users who haven't quite hit the gate but are clearly engaged.
+
+    Two paths to mercy:
+
+    1. **Consistency at 3+ attempts**: the original rule. Recent three pitches
+       average \u2265 0.66 with no single weak attempt (min \u2265 0.60). Catches
+       users who land in the 70% band reliably.
+
+    2. **Persistence at 5+ attempts**: a single early throwaway pitch (e.g. a
+       38% one-liner) used to anchor ``min(recent_three)`` low for several
+       follow-up turns even after the user produced multiple substantive
+       70%+ pitches. After 5 attempts we drop the "min" floor and only
+       require that the *current* pitch is substantive (\u2265 0.70) and that
+       at least one of the last three attempts is also substantive (\u2265 0.70).
+       This rules out trolls (who can't sustain a 70%+ pitch by accident)
+       while rewarding users who clearly tried, missed early, and recovered.
+    """
     if _meets_unlock_threshold(score, unlock_threshold):
         return False
     if attempt_count < 3 or len(recent_scores) < 3:
@@ -2029,12 +2093,20 @@ def _should_unlock_on_consistent_near_miss(
 
     recent_three = recent_scores[:3]
     average_recent = sum(recent_three) / len(recent_three)
+    near_miss_floor = max(0.70, unlock_threshold - 0.15)
 
-    return (
-        score >= max(0.70, unlock_threshold - 0.15)
+    consistency_path = (
+        score >= near_miss_floor
         and min(recent_three) >= 0.60
         and average_recent >= 0.66
     )
+    persistence_path = (
+        attempt_count >= 5
+        and score >= near_miss_floor
+        and max(recent_three) >= near_miss_floor
+    )
+
+    return consistency_path or persistence_path
 
 
 def _meets_unlock_threshold(score: float, unlock_threshold: float) -> bool:
@@ -2275,12 +2347,12 @@ async def handle_message(
 
     if (
         reward_tier
-        and parsed.intent == "money_request"
+        and parsed.intent not in ("airtime_purchase", "data_purchase")
         and _is_reward_upgrade_request(text)
     ):
         logger.info(
-            "Reward upgrade ask overrode money_request intent for %s | %s",
-            sender_phone, text[:80],
+            "Reward upgrade ask overrode %s intent for %s | %s",
+            parsed.intent, sender_phone, text[:80],
         )
         with suppress(Exception):
             await _clear_money_request_context(sender_phone)
@@ -2484,9 +2556,9 @@ async def handle_message(
         )
 
     if parsed.intent in ("spin_pitch", "worker_tribute"):
-        return (
-            "DashBot loves the pitch! 🥰 You already unlocked your reward!\n"
-            'Claim it now! E.g. "Send 200 MTN airtime to 08012345678" 😏'
+        return await _craft_qualified_repitch_or_static(
+            user_message=text,
+            reward_tier=int(reward_tier),
         )
 
     return CONFUSED_RESPONSE
