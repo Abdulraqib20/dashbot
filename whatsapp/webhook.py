@@ -2232,17 +2232,17 @@ async def handle_message(
         drift_line = (
             "VTpass has enough to cover the giveaway."
             if drift_ok
-            else f"VTpass short by ₦{(total_budget - total_spent - vtpass_balance):,.2f} — fund the wallet!"
+            else f"Funding gap to cover full giveaway: ₦{(total_budget - total_spent - vtpass_balance):,.2f}"
         )
 
         return (
             f"💰 VTpass wallet ({env_label})\n"
-            f"Balance:   ₦{vtpass_balance:,.2f}\n\n"
+            f"Wallet balance: ₦{vtpass_balance:,.2f}\n\n"
             f"Giveaway accounting\n"
-            f"Budget:    ₦{total_budget:,.0f}\n"
-            f"Spent:     ₦{total_spent:,.0f}\n"
-            f"Reserved:  ₦{reserved:,.0f} ({holders} unclaimed win{'s' if holders != 1 else ''})\n"
-            f"Available: ₦{remaining:,.0f}\n\n"
+            f"Total budget:       ₦{total_budget:,.0f}\n"
+            f"Paid out:           ₦{total_spent:,.0f}\n"
+            f"Reserved wins:      ₦{reserved:,.0f} ({holders} unclaimed win{'s' if holders != 1 else ''})\n"
+            f"Unallocated budget: ₦{remaining:,.0f}\n\n"
             f"{drift_line}"
         )
 
