@@ -2205,6 +2205,25 @@ async def handle_worker_tribute(
 
     should_unlock = passed or consistent_near_miss_unlock
 
+    # Resolve the verdict label first so the emotion-aware reply LLM can
+    # match the user's tone to the actual outcome (unlock vs near-miss vs low).
+    if should_unlock:
+        verdict_label = "unlock_pass" if passed else "unlock_near_miss"
+    elif score >= 0.50:
+        verdict_label = "near_miss"
+    else:
+        verdict_label = "low"
+
+    # Try to get an LLM-generated, emotion-aware reply that responds to the
+    # user's actual pitch tone (sad/funny/honest/dramatic) instead of
+    # firing the same hardcoded "😂 FAIR PITCH!" template at everyone.
+    # Falls back to "" on LLM failure; callers handle that case.
+    emotion_reply = await intent_classifier.craft_pitch_reply(
+        pitch_text=wish_text,
+        verdict=verdict_label,
+        attempt_count=attempt_count,
+    )
+
     if should_unlock:
         # If the spin wheel frontend URL is configured, send a CTA URL button
         # linking to the web-based spinning wheel. The actual tier assignment
@@ -2215,7 +2234,6 @@ async def handle_worker_tribute(
             await user_store.qualify(user_id)
 
             spin_token = _generate_flow_token(sender_phone)
-            pct = f"{score:.0%}"
             unlock_reason = "direct_score" if passed else "consistent_near_miss"
 
             # Store the token in Redis so the spin API can validate it
@@ -2232,21 +2250,13 @@ async def handle_worker_tribute(
                 "User %s qualified — sending spin wheel URL (reason=%s, score=%.2f, token=%s)",
                 sender_phone, unlock_reason, score, spin_token,
             )
-            first_name = display_name.split()[0] if display_name else None
-            ack_opener = (
-                f"😂 FAIR PITCH! Score: {pct}"
-                if first_name is None
-                else f"😂 {first_name}, FAIR PITCH! Score: {pct}"
+            pitch_ack_message = _compose_pitch_unlock_message(
+                emotion_reply=emotion_reply,
+                score=score,
+                display_name=display_name,
+                unlock_reason=unlock_reason,
+                unlock_threshold=unlock_threshold,
             )
-            llm_feedback = (wish_result.feedback or "").strip()
-            ack_lines = [ack_opener]
-            if llm_feedback:
-                ack_lines.append("")
-                ack_lines.append(llm_feedback)
-            ack_lines.append("")
-            ack_lines.append("The wheel has heard your case. Pitch accepted.")
-            ack_lines.append("Your spin is unlocked. The wheel will lock in your reward.")
-            pitch_ack_message = "\n".join(ack_lines)
 
             # Send the pitch ack as its own text bubble FIRST so the response
             # is prominent, then the CTA focuses purely on the spin action.
@@ -2286,10 +2296,25 @@ async def handle_worker_tribute(
             "User %s unlocked raffle tier ₦%d (reason=%s, score=%.2f, recent_scores=%s)",
             sender_phone, tier, unlock_reason, score, recent_scores[:3],
         )
-        return GiveawayEngine.get_reward_unlock_response(score, display_name, unlock_reason)
+        return _compose_pitch_unlock_message(
+            emotion_reply=emotion_reply,
+            score=score,
+            display_name=display_name,
+            unlock_reason=unlock_reason,
+            unlock_threshold=unlock_threshold,
+        )
 
     if score >= 0.50:
+        if emotion_reply:
+            return _append_pitch_score_footer(
+                emotion_reply, score, unlock_threshold, unlocked=False,
+            )
         return GiveawayEngine.get_near_miss_response(score, attempt_count)
+
+    if emotion_reply:
+        return _append_pitch_score_footer(
+            emotion_reply, score, unlock_threshold, unlocked=False,
+        )
 
     feedback = wish_result.feedback or "Give me one playful reason the wheel should open for you."
 
@@ -2308,6 +2333,54 @@ async def handle_worker_tribute(
             f"{feedback}\n"
             f"I see the persistence! Now give the wheel one real reason 💫"
         )
+
+
+def _append_pitch_score_footer(
+    body: str,
+    score: float,
+    unlock_threshold: float,
+    unlocked: bool,
+) -> str:
+    """Stamp a deterministic score footer onto a pitch reply.
+
+    Guarantees the user always sees the gauge — the LLM is told NOT to
+    embed a numeric score in its reply, so this footer is the single
+    source of truth for the percentage and the threshold gap. Keeps the
+    raffle gamification visible even when the LLM stays purely
+    conversational.
+    """
+    pct = f"{score:.0%}"
+    gate = f"{unlock_threshold:.0%}"
+    if unlocked:
+        footer = f"_Score: {pct} • the wheel has opened_"
+    else:
+        footer = f"_Score: {pct} • need {gate} to spin_"
+    return f"{body.rstrip()}\n\n{footer}"
+
+
+def _compose_pitch_unlock_message(
+    emotion_reply: str,
+    score: float,
+    display_name: Optional[str],
+    unlock_reason: str,
+    unlock_threshold: float = 0.85,
+) -> str:
+    """Build the unlock acknowledgement, preferring the LLM emotion-aware reply.
+
+    When the LLM emotion reply succeeds we use it verbatim and stamp a
+    score footer onto it so the gamification stays visible. When the
+    LLM call fails (empty string) we fall back to the static
+    ``GiveawayEngine.get_reward_unlock_response`` template, which already
+    includes the score, so the user still gets a sensible message during
+    outages.
+    """
+    if emotion_reply:
+        return _append_pitch_score_footer(
+            emotion_reply, score, unlock_threshold, unlocked=True,
+        )
+    return GiveawayEngine.get_reward_unlock_response(
+        score, display_name, unlock_reason,
+    )
 
 
 # ── Purchase Handlers ────────────────────────────────────────────────────────

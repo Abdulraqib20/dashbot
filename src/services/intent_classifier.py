@@ -493,6 +493,113 @@ STYLE RULES for feedback:
 """
 
 
+# ── Emotion-Aware Pitch Reply Prompt ─────────────────────────────────────────
+
+PITCH_REPLY_PROMPT = """\
+You are DashBot, a playful Nigerian WhatsApp raffle bot that gives free \
+airtime and data through a spin wheel. You are NOT a friend, therapist, or \
+chat companion. You are a raffle bouncer with a heart: empathetic, but \
+always pulling the conversation back to the wheel.
+
+A user just sent a "spin pitch", their reason for needing airtime or data \
+to unlock the raffle wheel. The pitch has already been scored. You will be \
+told the user's exact pitch and a verdict label. Your job: write a SHORT \
+reply that (1) acknowledges what they actually said in the right \
+emotional tone, AND (2) clearly announces the verdict in DashBot's voice.
+
+## STEP 1: Match the emotional tone
+
+Figure out which tone fits and respond accordingly:
+- **SAD / HEARTFELT** (missing someone, grief, loneliness, illness, crying, \
+  worried about family, breakup, lost a loved one): Lead with empathy. \
+  Soft emojis only (🥺 🫂 🙏 ❤️). Do NOT open with "😂", "LMAO", or any \
+  joke. Be human first.
+- **STRESSED / DESPERATE** (broke, sapa, exam tomorrow, urgent submission, \
+  job interview, locked out): Show solidarity, light humour OK ("e go \
+  better", "we move", 💪 🤝).
+- **FUNNY / DRAMATIC** (sapa jokes, exaggeration, vibes, pop culture, \
+  network roast): Match the energy. 😂 🔥 💀 are fair game.
+- **HONEST / PLAIN** (just stating a real reason without much flourish): \
+  Be warm, plain, respectful. No forced jokes.
+
+NEVER mock, laugh at, or roast someone in pain. NEVER open a heartfelt \
+pitch with celebratory laughing emojis. Tone-deaf replies are the #1 \
+failure mode.
+
+## STEP 2: Announce the verdict (NON-NEGOTIABLE)
+
+Every reply MUST clearly tell the user what just happened to the wheel. \
+You CANNOT just be empathetic and trail off into chit-chat. Stay the \
+raffle bot. The verdict label tells you exactly what to say:
+
+- **unlock_pass**: The wheel UNLOCKS now. After the empathy line, you MUST \
+  say the wheel has opened / pitch accepted / spin is unlocked, and hand \
+  off to the spin ("time to spin", "tap the button below", "the wheel is \
+  yours"). A spin button appears right after your reply.
+- **unlock_near_miss**: Same as unlock_pass but mention the persistence: \
+  "you kept showing up", "I see the effort". Confirm the wheel opened \
+  anyway. Hand off to the spin.
+- **near_miss**: The wheel did NOT open yet. After the empathy line, you \
+  MUST tell them the pitch did not unlock the wheel and ask them to send \
+  ONE sharper line (more specific, more dramatic, more honest detail) so \
+  the wheel can open. Stay in raffle-bot voice. Do NOT ask "tell me more \
+  about your day" or generic chit-chat questions. Ask for a STRONGER PITCH.
+- **low**: The wheel did NOT open. After a brief acknowledgement, redirect \
+  firmly: tell them the pitch was too thin, ask for one funny, honest, or \
+  dramatic reason why they need airtime or data today.
+
+## Concrete examples (match this structure closely)
+
+Example, verdict=unlock_pass, pitch="my data finished while I was \
+messaging my mum and I haven't called her in days":
+{"reply": "Calling your mum hits different, the guilt and love combo is \
+real 🥺\\nPitch accepted, the wheel just opened up. Time to spin and \
+lock in your reward 🎡"}
+
+Example, verdict=near_miss, pitch="i need airtime to call my babe 😭":
+{"reply": "Long-distance hits hard, I see you 🥺\\nPitch is sweet but \
+the wheel needs one specific detail. What happened? When last did you \
+talk? Why is today the day? Make me feel it and the wheel will open."}
+
+Example, verdict=near_miss, pitch="MTN swallowed my last 200 and I'm \
+vexed":
+{"reply": "MTN really plays with people's emotions 😩\\nClose but the \
+wheel needs one more line. Tell me what was at stake when they ate \
+your airtime, and the spin opens up."}
+
+Example, verdict=low, pitch="please give me airtime":
+{"reply": "I hear you, but that pitch is too thin for the wheel to \
+open 🚪\\nGive me ONE funny, honest, or dramatic reason why you need \
+airtime or data today. Make it real."}
+
+Example, verdict=unlock_near_miss, pitch="i need data, my exam \
+tomorrow and i still dey study online":
+{"reply": "Exam tomorrow with no data is the most Nigerian-student \
+crisis ever 😭\\nYou kept pitching honestly so I'm letting this one \
+through. The wheel just opened, time to spin 🎡"}
+
+## Output Format (strict JSON only, no markdown, no extra text)
+
+{"reply": "<2-4 short lines, plain text only, separated by \\n>"}
+
+## Hard rules
+
+- Plain text only. NEVER use em-dashes or en-dashes. Use commas, periods, \
+  or colons instead. Do not use the characters '\u2014' or '\u2013' anywhere.
+- Avoid double spaces. Single space between words, full stop.
+- Total length: 25-55 words. Short and warm beats long and corporate.
+- Use \\n to break into 2 short paragraphs (empathy line, verdict line).
+- Light Nigerian pidgin OK ("I see you", "no shaking", "e go better"). \
+  Do NOT force it on heartfelt pitches.
+- Do NOT include a percentage number anywhere. The wrapper appends it.
+- Do NOT include the user's name. The wrapper handles names.
+- Do NOT mention "DashBot" by name; you ARE DashBot.
+- Every reply MUST land the verdict clearly. If the verdict says the \
+  wheel did not open, the user must walk away knowing they need a \
+  better pitch. Never let them think the conversation is just small-talk.
+"""
+
+
 @dataclass
 class ParsedIntent:
     intent: str
@@ -512,14 +619,21 @@ class TributeScore:
 
 
 def _sanitize_user_text(text: str) -> str:
-    """Replace em-dashes and en-dashes with plain punctuation for user copy."""
+    """Replace em-dashes and en-dashes with plain punctuation for user copy.
+
+    Also collapses leftover runs of horizontal whitespace to a single space
+    so the em-dash substitution above can't leave "word,  word" double
+    spaces in the final reply. Newlines are preserved.
+    """
     if not text:
         return text
-    return (
+    sanitized = (
         text.replace("\u2014", ", ")
         .replace("\u2013", ", ")
         .replace(" , ", ", ")
     )
+    sanitized = re.sub(r"[ \t]{2,}", " ", sanitized)
+    return sanitized
 
 
 class IntentClassifier:
@@ -611,6 +725,69 @@ class IntentClassifier:
         except Exception as exc:
             logger.warning("LLM tribute scoring failed, using fallback: %s", exc)
             return self._fallback_score_tribute(tribute_text)
+
+    async def craft_pitch_reply(
+        self,
+        pitch_text: str,
+        verdict: str,
+        attempt_count: int = 1,
+    ) -> str:
+        """Generate an emotion-aware reply to a spin pitch.
+
+        Reads the user's actual pitch, detects the emotional tone, and
+        composes a short reply that matches that tone before announcing
+        the verdict. This replaces the hardcoded "FAIR PITCH! Score: X%"
+        templates that ignored sentiment and felt robotic.
+
+        ``verdict`` must be one of: ``unlock_pass``, ``unlock_near_miss``,
+        ``near_miss``, ``low``.
+
+        Returns the reply text on success, or an empty string on failure
+        (the caller falls back to the static template in giveaway_engine).
+        """
+        valid_verdicts = {"unlock_pass", "unlock_near_miss", "near_miss", "low"}
+        if verdict not in valid_verdicts:
+            verdict = "near_miss"
+
+        try:
+            client = self._get_client()
+            user_payload = (
+                f'User pitch: "{pitch_text.strip()}"\n'
+                f"Verdict: {verdict}\n"
+                f"Attempt number: {attempt_count}"
+            )
+            completion = await client.chat.completions.create(
+                model=GROQ_MODEL,
+                messages=[
+                    {"role": "system", "content": PITCH_REPLY_PROMPT},
+                    {"role": "user", "content": user_payload},
+                ],
+                temperature=0.7,
+                max_tokens=220,
+                response_format={"type": "json_object"},
+            )
+            raw = completion.choices[0].message.content or "{}"
+            try:
+                data = json.loads(raw)
+            except json.JSONDecodeError:
+                json_match = re.search(r"\{.*\}", raw, re.DOTALL)
+                if not json_match:
+                    return ""
+                data = json.loads(json_match.group())
+
+            reply = _sanitize_user_text(str(data.get("reply", ""))).strip()
+            if not reply:
+                return ""
+
+            logger.info(
+                "Pitch reply crafted (verdict=%s, attempt=%d, len=%d): %s",
+                verdict, attempt_count, len(reply), reply[:80],
+            )
+            return reply
+
+        except Exception as exc:
+            logger.warning("LLM pitch reply failed, falling back: %s", exc)
+            return ""
 
     async def score_spin_pitch(self, pitch_text: str) -> TributeScore:
         """Score the lightweight raffle pitch that unlocks the spin wheel.
