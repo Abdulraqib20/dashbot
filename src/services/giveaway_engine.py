@@ -237,6 +237,115 @@ class GiveawayEngine:
         except Exception:
             return []
 
+    async def audit_budget_vs_inventory(
+        self,
+        oversupply_ratio: float = 2.0,
+    ) -> dict[str, Any]:
+        """Sanity-check inventory shape against the configured budget.
+
+        Catches two misconfiguration cases at startup:
+
+        * **Under-supply** — total inventory potential cannot cover the
+          ``total_budget``. The bot would exhaust prizes before draining
+          the wallet, leaving users confused about a giveaway that ended
+          with money on the table. Logged as ERROR.
+        * **Over-supply** — inventory potential is more than
+          ``oversupply_ratio`` times the budget. Safe (the budget filter
+          still caps payout) but indicates many tier slots will never be
+          reached. Logged as WARNING so the operator notices.
+
+        Also flags any individual tier whose amount already exceeds the
+        starting budget (would be unreachable from spin one).
+
+        Returns a summary dict so callers can surface the audit in
+        admin tooling. Always non-fatal: failures are swallowed.
+        """
+        summary: dict[str, Any] = {
+            "ok": True,
+            "total_budget": 0.0,
+            "inventory_potential": 0.0,
+            "ratio": 0.0,
+            "warnings": [],
+            "errors": [],
+            "unreachable_tiers": [],
+        }
+        try:
+            async with self.db.pool.acquire() as conn:
+                config = await conn.fetchrow(
+                    "SELECT total_budget FROM giveaway_config WHERE id = 1"
+                )
+                rows = await conn.fetch(
+                    "SELECT tier_amount, total_count "
+                    "FROM tier_inventory ORDER BY tier_amount"
+                )
+
+            total_budget = float(config["total_budget"] or 0) if config else 0.0
+            inventory_potential = sum(
+                int(r["tier_amount"]) * int(r["total_count"]) for r in rows
+            )
+            unreachable = [
+                int(r["tier_amount"]) for r in rows
+                if int(r["tier_amount"]) > total_budget
+            ]
+
+            summary["total_budget"] = total_budget
+            summary["inventory_potential"] = float(inventory_potential)
+            summary["ratio"] = (
+                inventory_potential / total_budget if total_budget > 0 else 0.0
+            )
+            summary["unreachable_tiers"] = unreachable
+
+            if total_budget <= 0:
+                summary["ok"] = False
+                summary["errors"].append("total_budget is 0 or unset")
+                logger.error(
+                    "Giveaway audit: total_budget is %s — giveaway cannot run",
+                    total_budget,
+                )
+                return summary
+
+            if inventory_potential < total_budget:
+                summary["ok"] = False
+                shortfall = total_budget - inventory_potential
+                msg = (
+                    f"Inventory potential ₦{inventory_potential:,.0f} is BELOW "
+                    f"total_budget ₦{total_budget:,.0f} (shortfall ₦{shortfall:,.0f}). "
+                    f"Giveaway will end before wallet drains."
+                )
+                summary["errors"].append(msg)
+                logger.error("Giveaway audit (under-supply): %s", msg)
+
+            elif summary["ratio"] >= oversupply_ratio:
+                pct_unused = (1 - total_budget / inventory_potential) * 100
+                msg = (
+                    f"Inventory potential ₦{inventory_potential:,.0f} is "
+                    f"{summary['ratio']:.1f}x total_budget ₦{total_budget:,.0f}. "
+                    f"~{pct_unused:.0f}% of tier slots will not be reached; "
+                    f"distribution will lean toward small tiers as budget drains."
+                )
+                summary["warnings"].append(msg)
+                logger.warning("Giveaway audit (over-supply): %s", msg)
+            else:
+                logger.info(
+                    "Giveaway audit OK: inventory ₦%.0f vs budget ₦%.0f (%.1fx)",
+                    inventory_potential, total_budget, summary["ratio"],
+                )
+
+            if unreachable:
+                msg = (
+                    f"Tiers above starting budget (unreachable from spin one): "
+                    f"{', '.join(f'₦{t:,}' for t in unreachable)}"
+                )
+                summary["warnings"].append(msg)
+                logger.warning("Giveaway audit: %s", msg)
+
+            return summary
+        except Exception as exc:
+            logger.error("Giveaway audit failed: %s", exc, exc_info=True)
+            summary["ok"] = False
+            summary["errors"].append(f"audit_failed: {exc}")
+            return summary
+
     @staticmethod
     def get_overclaim_roast(
         requested: float,

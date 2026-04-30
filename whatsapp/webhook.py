@@ -393,6 +393,11 @@ async def startup_event() -> None:
         with suppress(Exception):
             asyncio.create_task(plans_cache.get_all_plans(force_refresh=True))
 
+        # Sanity-check giveaway inventory shape vs budget. Non-fatal —
+        # logs WARNING/ERROR if mis-shaped so ops sees it on boot.
+        with suppress(Exception):
+            await giveaway_engine.audit_budget_vs_inventory()
+
         _initialized = True
         logger.info("DashBot v3.0 initialized")
 
