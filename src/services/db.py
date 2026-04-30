@@ -129,7 +129,7 @@ CREATE INDEX IF NOT EXISTS idx_messages_wa_phone ON messages(wa_phone);
 CREATE INDEX IF NOT EXISTS idx_messages_created_at ON messages(created_at);
 CREATE INDEX IF NOT EXISTS idx_messages_direction ON messages(direction);
 
--- ── Tier Inventory (reward tiers for the Workers' Day game) ─────────────────────
+-- ── Tier Inventory (per-tier caps; giveaway_config.total_budget is the hard cap) ─
 CREATE TABLE IF NOT EXISTS tier_inventory (
     tier_amount      INTEGER PRIMARY KEY,
     total_count      INTEGER NOT NULL,
@@ -137,12 +137,12 @@ CREATE TABLE IF NOT EXISTS tier_inventory (
 );
 
 INSERT INTO tier_inventory (tier_amount, total_count, remaining_count) VALUES
-    (50,   8,  8),
-    (100,  6,  6),
-    (200, 10, 10),
-    (300, 10, 10),
-    (500,  4,  4),
-    (1000, 2,  2)
+    (50,   200, 200),
+    (100,  100, 100),
+    (200,   50,  50),
+    (300,   34,  34),
+    (500,   20,  20),
+    (1000,   2,   2)
 ON CONFLICT (tier_amount) DO NOTHING;
 """
 
@@ -157,10 +157,11 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS reward_tier INTEGER;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS claim_lock_until TIMESTAMPTZ;
 ALTER TABLE giveaway_config ADD COLUMN IF NOT EXISTS reward_unlock_threshold REAL NOT NULL DEFAULT 0.85;
 INSERT INTO tier_inventory (tier_amount, total_count, remaining_count)
-VALUES (50, 8, 8), (1000, 2, 2)
+VALUES (50, 200, 200), (1000, 2, 2)
 ON CONFLICT (tier_amount) DO NOTHING;
 UPDATE giveaway_config
 SET max_gift_amount = GREATEST(max_gift_amount, 1000),
+    total_budget = GREATEST(total_budget, 10000),
     updated_at = NOW()
 WHERE id = 1;
 """

@@ -20,6 +20,15 @@ REWARD_SCORE_THRESHOLD = 0.85
 
 WHEEL_REWARD_TIERS: list[int] = [50, 100, 200, 300, 500, 1000]
 
+TIER_SELECTION_WEIGHTS: dict[int, int] = {
+    50: 28,
+    100: 26,
+    200: 20,
+    300: 14,
+    500: 8,
+    1000: 1,
+}
+
 
 class GiveawayEngine:
     def __init__(self, database: Database) -> None:
@@ -33,65 +42,159 @@ class GiveawayEngine:
         """
         return WHEEL_REWARD_TIERS.copy()
 
-    async def assign_tier(self, score: float = 0.85) -> Optional[int]:
-        """Pick a random tier weighted by remaining inventory, scoped by score bracket.
+    async def _remaining_budget(self, conn: Any, exclude_user_id: Optional[int] = None) -> float:
+        config = await conn.fetchrow(
+            "SELECT total_budget, total_spent FROM giveaway_config WHERE id = 1 FOR UPDATE"
+        )
+        if not config:
+            return 0.0
 
-        Higher scores draw from better tier pools. If the preferred pool is
-        exhausted, falls back to lower tiers so no one leaves empty-handed.
+        reserved_query = (
+            "SELECT COALESCE(SUM(reward_tier), 0) AS reserved "
+            "FROM users WHERE reward_tier IS NOT NULL AND NOT gift_claimed"
+        )
+        args: tuple[Any, ...] = ()
+        if exclude_user_id is not None:
+            reserved_query += " AND id <> $1"
+            args = (exclude_user_id,)
+
+        reserved = await conn.fetchval(reserved_query, *args)
+        return max(
+            0.0,
+            float(config["total_budget"] or 0)
+            - float(config["total_spent"] or 0)
+            - float(reserved or 0),
+        )
+
+    def _weighted_pool(
+        self,
+        available: dict[int, int],
+        remaining_budget: float,
+        score: float = REWARD_SCORE_THRESHOLD,
+    ) -> list[tuple[int, int]]:
+        eligible = self._eligible_tiers_for_score(score)
+        return [
+            (tier, TIER_SELECTION_WEIGHTS.get(tier, 1))
+            for tier in eligible
+            if tier in available
+            and available[tier] > 0
+            and tier <= remaining_budget
+        ]
+
+    async def assign_tier(self, score: float = 0.85) -> Optional[int]:
+        """Pick a budget-aware random tier.
 
         Returns the tier amount (e.g. 200) or None if all tiers are depleted.
         """
         try:
             async with self.db.pool.acquire() as conn:
-                all_rows = await conn.fetch(
-                    "SELECT tier_amount, remaining_count FROM tier_inventory "
-                    "WHERE remaining_count > 0"
-                )
-                if not all_rows:
-                    return None
+                async with conn.transaction():
+                    # Serialize reward assignment so budget reservations do not race.
+                    await conn.execute("SELECT pg_advisory_xact_lock(42004200)")
 
-                available = {r["tier_amount"]: r["remaining_count"] for r in all_rows}
-                eligible = self._eligible_tiers_for_score(score)
+                    remaining_budget = await self._remaining_budget(conn)
+                    if remaining_budget < min(WHEEL_REWARD_TIERS):
+                        return None
 
-                # Try preferred bracket first
-                pool = [(t, available[t]) for t in eligible if t in available]
+                    all_rows = await conn.fetch(
+                        "SELECT tier_amount, remaining_count FROM tier_inventory "
+                        "WHERE remaining_count > 0 AND tier_amount <= $1",
+                        remaining_budget,
+                    )
+                    if not all_rows:
+                        return None
 
-                # Fallback: if preferred bracket is empty, draw from any remaining tier
-                if not pool:
-                    pool = [(r["tier_amount"], r["remaining_count"]) for r in all_rows]
+                    available = {r["tier_amount"]: r["remaining_count"] for r in all_rows}
+                    pool = self._weighted_pool(available, remaining_budget, score)
+                    if not pool:
+                        return None
 
-                amounts, weights = zip(*pool)
-                chosen = random.choices(amounts, weights=weights, k=1)[0]
+                    amounts, weights = zip(*pool)
+                    chosen = random.choices(amounts, weights=weights, k=1)[0]
 
-                result = await conn.fetchrow(
-                    "UPDATE tier_inventory "
-                    "SET remaining_count = remaining_count - 1 "
-                    "WHERE tier_amount = $1 AND remaining_count > 0 "
-                    "RETURNING tier_amount",
-                    chosen,
-                )
-                if result:
-                    logger.info("Tier ₦%d assigned (score=%.2f, bracket=%s)", chosen, score, eligible)
-                    return chosen
-
-                # Race: someone grabbed it between SELECT and UPDATE — fallback
-                fallback = await conn.fetchrow(
-                    "UPDATE tier_inventory "
-                    "SET remaining_count = remaining_count - 1 "
-                    "WHERE tier_amount = ("
-                    "  SELECT tier_amount FROM tier_inventory "
-                    "  WHERE remaining_count > 0 LIMIT 1 FOR UPDATE SKIP LOCKED"
-                    ") "
-                    "RETURNING tier_amount",
-                )
-                if fallback:
-                    assigned = fallback["tier_amount"]
-                    logger.info("Tier ₦%d assigned (fallback, score=%.2f)", assigned, score)
-                    return assigned
+                    result = await conn.fetchrow(
+                        "UPDATE tier_inventory "
+                        "SET remaining_count = remaining_count - 1 "
+                        "WHERE tier_amount = $1 AND remaining_count > 0 "
+                        "RETURNING tier_amount",
+                        chosen,
+                    )
+                    if result:
+                        logger.info(
+                            "Tier ₦%d assigned (score=%.2f, remaining_budget=%.2f)",
+                            chosen, score, remaining_budget,
+                        )
+                        return chosen
 
                 return None
         except Exception as exc:
             logger.error("Failed to assign tier: %s", exc, exc_info=True)
+            raise RuntimeError("tier_assignment_failed") from exc
+
+    async def assign_tier_to_user(self, user_id: int, score: float = 0.85) -> Optional[int]:
+        """Atomically reserve budget, decrement tier cap, and store user tier."""
+        try:
+            async with self.db.pool.acquire() as conn:
+                async with conn.transaction():
+                    # Serialize reward assignment so budget reservations do not race.
+                    await conn.execute("SELECT pg_advisory_xact_lock(42004200)")
+
+                    user = await conn.fetchrow(
+                        "SELECT id, reward_tier, gift_claimed FROM users WHERE id = $1 FOR UPDATE",
+                        user_id,
+                    )
+                    if not user or user["gift_claimed"]:
+                        return None
+                    if user["reward_tier"] is not None:
+                        return int(user["reward_tier"])
+
+                    remaining_budget = await self._remaining_budget(conn, exclude_user_id=user_id)
+                    if remaining_budget < min(WHEEL_REWARD_TIERS):
+                        return None
+
+                    rows = await conn.fetch(
+                        "SELECT tier_amount, remaining_count FROM tier_inventory "
+                        "WHERE remaining_count > 0 AND tier_amount <= $1",
+                        remaining_budget,
+                    )
+                    if not rows:
+                        return None
+
+                    available = {r["tier_amount"]: r["remaining_count"] for r in rows}
+                    pool = self._weighted_pool(available, remaining_budget, score)
+                    if not pool:
+                        return None
+
+                    amounts, weights = zip(*pool)
+                    chosen = random.choices(amounts, weights=weights, k=1)[0]
+
+                    tier_row = await conn.fetchrow(
+                        "UPDATE tier_inventory "
+                        "SET remaining_count = remaining_count - 1 "
+                        "WHERE tier_amount = $1 AND remaining_count > 0 "
+                        "RETURNING tier_amount",
+                        chosen,
+                    )
+                    if not tier_row:
+                        return None
+
+                    await conn.execute(
+                        "UPDATE users "
+                        "SET reward_tier = $1, "
+                        "is_qualified = TRUE, "
+                        "qualified_at = COALESCE(qualified_at, NOW()) "
+                        "WHERE id = $2",
+                        chosen,
+                        user_id,
+                    )
+
+                    logger.info(
+                        "Tier ₦%d assigned to user %s (score=%.2f, remaining_budget=%.2f)",
+                        chosen, user_id, score, remaining_budget,
+                    )
+                    return chosen
+        except Exception as exc:
+            logger.error("Failed to assign tier to user %s: %s", user_id, exc, exc_info=True)
             raise RuntimeError("tier_assignment_failed") from exc
 
     async def release_tier(self, tier_amount: int) -> None:
@@ -112,8 +215,11 @@ class GiveawayEngine:
         """Check if any reward tiers remain."""
         try:
             async with self.db.pool.acquire() as conn:
+                remaining_budget = await self._remaining_budget(conn)
                 row = await conn.fetchrow(
-                    "SELECT SUM(remaining_count) AS total FROM tier_inventory"
+                    "SELECT SUM(remaining_count) AS total FROM tier_inventory "
+                    "WHERE tier_amount <= $1",
+                    remaining_budget,
                 )
                 return bool(row and row["total"] and row["total"] > 0)
         except Exception:

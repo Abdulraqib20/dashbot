@@ -109,4 +109,4 @@ linear-charmer-474120-j7-305e3c2e6fdc.json
 *.pdf
 *.rdb
 tests/
-tests/test_intent_classifier.py
+enterprise-groq-models-comparison.md

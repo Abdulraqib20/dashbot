@@ -595,28 +595,13 @@ async def spin_wheel(token: str):
         raise HTTPException(status_code=403, detail="Not qualified")
 
     try:
-        tier = await giveaway_engine.assign_tier(score)
+        tier = await giveaway_engine.assign_tier_to_user(user_id, score)
     except RuntimeError:
         logger.exception("Tier assignment failed for %s (spin API)", wa_phone)
         raise HTTPException(status_code=500, detail="Spin failed, try again")
 
     if tier is None:
         raise HTTPException(status_code=410, detail="All rewards claimed")
-
-    was_set = await user_store.set_reward_tier(user_id, tier)
-    if not was_set:
-        await giveaway_engine.release_tier(tier)
-        # Re-read the user to surface whatever tier they actually hold.
-        refreshed = await user_store.get_by_phone(wa_phone)
-        actual_tier = (refreshed or {}).get("reward_tier") or tier
-        return JSONResponse(
-            status_code=409,
-            content={
-                "detail": "Already spun",
-                "tier": actual_tier,
-                "segment_index": _pick_segment_index(actual_tier),
-            },
-        )
 
     # Consume the token only after the tier is committed to the user.
     with suppress(Exception):
@@ -884,7 +869,7 @@ async def _handle_flow_response(
 
     # ASSIGN THE TIER — this is where the actual raffle happens
     try:
-        tier = await giveaway_engine.assign_tier()
+        tier = await giveaway_engine.assign_tier_to_user(user_id)
     except RuntimeError:
         logger.exception("Tier assignment failed for user %s (spin)", wa_phone)
         await whatsapp_client.send_text_message(
@@ -895,17 +880,6 @@ async def _handle_flow_response(
     if tier is None:
         await whatsapp_client.send_text_message(
             wa_phone, GiveawayEngine.get_all_tiers_gone_response()
-        )
-        return
-
-    # Set the reward tier on the user
-    was_set = await user_store.set_reward_tier(user_id, tier)
-    if not was_set:
-        await giveaway_engine.release_tier(tier)
-        await whatsapp_client.send_text_message(
-            wa_phone,
-            "You already unlocked your reward! 🎉\n"
-            'Claim it now! E.g. "Send 200 MTN airtime to 08012345678" 😏'
         )
         return
 
@@ -1723,8 +1697,9 @@ async def handle_message(
 
     if text_stripped == "/delete_user" and is_admin:
         try:
-            # 1. Reset user flags (qualified, gift claimed)
-            await user_store.reset_user(user_id)
+            # 1. Reset user flags (qualified, gift claimed) — also restores
+            #    any held tier slot back into tier_inventory atomically.
+            restored_tier = await user_store.reset_user(user_id)
 
             # 2. Delete tributes
             deleted_wishes = 0
@@ -1740,14 +1715,19 @@ async def handle_message(
                     await redis_client.delete(*keys)
 
             logger.info(
-                "🗑️ Admin reset: user_id=%d phone=%s wishes_deleted=%d",
-                user_id, sender_phone, deleted_wishes,
+                "🗑️ Admin reset: user_id=%d phone=%s wishes_deleted=%d restored_tier=%s",
+                user_id, sender_phone, deleted_wishes, restored_tier,
+            )
+            tier_line = (
+                f"• Reward tier: reset (₦{restored_tier:,} returned to inventory)"
+                if restored_tier is not None
+                else "• Reward tier: reset"
             )
             return (
                 f"Your record has been wiped clean!\n\n"
                 f"• Qualification: reset\n"
                 f"• Gift status: reset\n"
-                f"• Reward tier: reset\n"
+                f"{tier_line}\n"
                 f"• Tributes: {deleted_wishes} deleted\n\n"
                 f"You're now a fresh user. Send a tribute to start over! 🎉"
             )
@@ -2085,26 +2065,13 @@ async def handle_worker_tribute(
         # Fallback (no DASHBOT_BASE_URL / Redis / WhatsApp client): assign tier
         # directly so the user still gets their reward via the text path.
         try:
-            tier = await giveaway_engine.assign_tier(score)
+            tier = await giveaway_engine.assign_tier_to_user(user_id, score)
         except RuntimeError:
             logger.exception("Tier assignment failed for user %s", sender_phone)
             return "Something went wrong. Try again in a moment."
 
         if tier is None:
             return GiveawayEngine.get_all_tiers_gone_response()
-
-        try:
-            was_set = await user_store.set_reward_tier(user_id, tier)
-            if not was_set:
-                await giveaway_engine.release_tier(tier)
-                return (
-                    "You already unlocked your reward! 🎉\n"
-                    'Claim it now! E.g. "Send 200 MTN airtime to 08012345678" 😏'
-                )
-        except Exception:
-            with suppress(Exception):
-                await giveaway_engine.release_tier(tier)
-            return "Something went wrong. Try again in a moment."
 
         unlock_reason = "direct_score" if passed else "consistent_near_miss"
         logger.info(

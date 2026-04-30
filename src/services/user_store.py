@@ -194,28 +194,66 @@ class UserStore:
             logger.error("Failed to reset gift for user %s: %s", user_id, exc, exc_info=True)
             raise
 
-    async def reset_user(self, user_id: int) -> None:
+    async def reset_user(self, user_id: int) -> Optional[int]:
         """Reset a user completely for fresh testing.
 
-        Clears qualification, gift, reward tier, and activity flags.
-        Does NOT delete the user row or transaction records.
+        Clears qualification, gift, reward tier, and activity flags. If the
+        user held a ``reward_tier``, the tier slot is restored to
+        ``tier_inventory`` in the same transaction so admin resets do not
+        slowly drain per-tier caps. Returns the previously held tier amount
+        (or None if the user had no tier).
+
+        Does NOT delete the user row, transaction records, or adjust
+        ``giveaway_config.total_spent`` — money already paid out stays
+        accounted for. Only the per-tier cap is restored.
         """
         try:
             async with self.db.pool.acquire() as conn:
-                await conn.execute(
-                    """
-                    UPDATE users
-                    SET is_qualified  = FALSE,
-                        qualified_at  = NULL,
-                        gift_claimed  = FALSE,
-                        gift_claimed_at = NULL,
-                        claim_lock_until = NULL,
-                        reward_tier   = NULL
-                    WHERE id = $1
-                    """,
-                    user_id,
+                async with conn.transaction():
+                    # Serialize against concurrent reward assignment so the
+                    # cap restore lands cleanly relative to in-flight spins.
+                    await conn.execute("SELECT pg_advisory_xact_lock(42004200)")
+
+                    prior = await conn.fetchrow(
+                        "SELECT reward_tier FROM users WHERE id = $1 FOR UPDATE",
+                        user_id,
+                    )
+                    prior_tier: Optional[int] = (
+                        int(prior["reward_tier"])
+                        if prior and prior["reward_tier"] is not None
+                        else None
+                    )
+
+                    await conn.execute(
+                        """
+                        UPDATE users
+                        SET is_qualified  = FALSE,
+                            qualified_at  = NULL,
+                            gift_claimed  = FALSE,
+                            gift_claimed_at = NULL,
+                            claim_lock_until = NULL,
+                            reward_tier   = NULL
+                        WHERE id = $1
+                        """,
+                        user_id,
+                    )
+
+                    if prior_tier is not None:
+                        await conn.execute(
+                            "UPDATE tier_inventory "
+                            "SET remaining_count = LEAST(remaining_count + 1, total_count) "
+                            "WHERE tier_amount = $1",
+                            prior_tier,
+                        )
+
+            if prior_tier is not None:
+                logger.info(
+                    "Reset user %s to fresh state (restored ₦%d to tier_inventory)",
+                    user_id, prior_tier,
                 )
-            logger.info("Reset user %s to fresh state", user_id)
+            else:
+                logger.info("Reset user %s to fresh state", user_id)
+            return prior_tier
         except Exception as exc:
             logger.error("Failed to reset user %s: %s", user_id, exc, exc_info=True)
             raise
