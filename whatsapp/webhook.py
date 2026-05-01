@@ -164,11 +164,11 @@ MONEY_REQUEST_BANTER_RECOVERY_QUALIFIED = [
     (
         "😂 No vex sey I use you catch cruise.\n\n"
         "But your airtime/data reward is real sha.\n\n"
-        "Tell me the amount, network, and phone number."
+        "Pick airtime or data and tell me the network and phone number."
     ),
     (
         "You caught me 😂 No money here.\n\n"
-        "But you already unlocked airtime/data. Say the amount, network, and number make we sort am."
+        "But you already unlocked airtime/data. Pick one, drop the network and number, and we sort am."
     ),
 ]
 
@@ -189,11 +189,11 @@ MONEY_REQUEST_COMPLAINT_RECOVERY_QUALIFIED = [
     (
         "😂 Relax, no court case abeg.\n\n"
         "Money na cruise, but your airtime/data reward is unlocked.\n\n"
-        "Send amount, network, and phone number make I process am."
+        "Pick airtime or data and send the network and phone number make I process am."
     ),
     (
         "No vex 😂 I only whine you small.\n\n"
-        "Your real reward is airtime/data. Tell me amount, network, and number."
+        "Your real reward is airtime/data. Pick one and tell me network and number."
     ),
 ]
 
@@ -209,14 +209,14 @@ MONEY_REQUEST_APOLOGY_RECOVERY_QUALIFIED = [
     (
         "My bad boss 🙏 I'm sorry, I shouldn't have called you a clown, na cruise gone wrong.\n\n"
         "Your *\u20a6{tier:,}* reward is real and waiting.\n\n"
-        "Tell me the amount, network, and phone number so I can run it."
+        "Pick airtime or data and tell me the network and phone number so I can run it."
     ),
 ]
 
 GREETING_QUALIFIED = (
     "Yoo you're back! 🛸\n\n"
     "You've unlocked a DashBot raffle reward!\n\n"
-    "Pick airtime or data and tell me the amount, network, and phone number 😏"
+    "Pick airtime or data and tell me the network and phone number 😏"
 )
 
 HELP_TEXT = (
@@ -244,7 +244,7 @@ READY_TO_START_RESPONSE = (
 
 TRIBUTE_HOWTO_QUALIFIED_RESPONSE = (
     "You already passed the entry stage boss 😎\n\n"
-    "Your reward is unlocked. Just tell me amount, network, and phone number."
+    "Your reward is unlocked. Pick airtime or data and tell me the network and phone number."
 )
 
 LEGIT_REASSURANCE_RESPONSE = (
@@ -256,8 +256,8 @@ LEGIT_REASSURANCE_RESPONSE = (
 
 LEGIT_REASSURANCE_QUALIFIED_RESPONSE = (
     "Yes boss, real airtime and data 💯\n\n"
-    "You already unlocked. Just tell me the amount, network, and phone "
-    "number, and I run it now."
+    "You already unlocked. Pick airtime or data and tell me the network "
+    "and phone number, and I run it now."
 )
 
 MONEY_GATE_BEFORE_UNLOCK = (
@@ -268,7 +268,7 @@ MONEY_GATE_BEFORE_UNLOCK = (
 
 AMBIGUOUS_PRODUCT_PROMPT = (
     "Airtime or data? Pick one 😏\n\n"
-    "Tell me which one, then the amount, network, and phone number."
+    "Tell me which one, then the network and phone number."
 )
 
 PRODUCT_CLARIFICATION_RECOVERY = (
