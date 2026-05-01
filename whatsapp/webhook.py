@@ -368,8 +368,26 @@ async def startup_event() -> None:
             await asyncio.wait_for(redis_client.ping(), timeout=2.0)
             logger.info("Redis connected")
         except Exception as exc:
-            logger.warning("Redis unavailable, continuing without: %s", exc)
             redis_client = None
+            # In production Redis is not optional: the spin-wheel CTA, idempotency
+            # locks, and the active-token map all require it. Silently degrading
+            # to the no-CTA fallback is what hid this issue for a full prod day,
+            # so refuse to start instead of booting in a broken state.
+            if WhatsAppConfig.is_production():
+                logger.error(
+                    "Redis unreachable in production at %s: %s — refusing to start "
+                    "(spin-wheel CTA, idempotency locks, and token store all require Redis)",
+                    WhatsAppConfig.REDIS_URL, exc,
+                )
+                raise RuntimeError(
+                    f"Redis is required in production but is unreachable at "
+                    f"{WhatsAppConfig.REDIS_URL}: {exc}"
+                ) from exc
+            logger.warning(
+                "Redis unavailable at %s, continuing without (spin-wheel CTA "
+                "will fall back to text-only): %s",
+                WhatsAppConfig.REDIS_URL, exc,
+            )
 
         # Database + stores
         db = Database()

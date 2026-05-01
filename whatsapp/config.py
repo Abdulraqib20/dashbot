@@ -33,17 +33,15 @@ class WhatsAppConfig:
 
     META_API_BASE_URL = f"https://graph.facebook.com/{API_VERSION}"
 
+    # Single source of truth for Redis. Set REDIS_URL per environment
+    # (Infisical / docker-compose / .env). The legacy REDIS_CLOUD_URL split
+    # was a footgun that silently degraded the spin-wheel CTA in prod when
+    # only one of the two was set.
+    REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379")
+
     @classmethod
     def get_redis_url(cls) -> str:
-        if cls.is_production():
-            return os.getenv("REDIS_CLOUD_URL", "redis://localhost:6379")
-        return os.getenv("REDIS_URL", "redis://localhost:6379")
-
-    REDIS_URL = (
-        os.getenv("REDIS_CLOUD_URL", "redis://localhost:6379")
-        if os.getenv("ENVIRONMENT", "local").strip() == "production"
-        else os.getenv("REDIS_URL", "redis://localhost:6379")
-    )
+        return cls.REDIS_URL
 
     @classmethod
     def validate(cls) -> None:

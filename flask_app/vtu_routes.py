@@ -23,11 +23,7 @@ router = APIRouter(prefix="/api/v1/vtu", tags=["VTU"])
 
 service = VTPassVTUService()
 plansCache = VTUPlansCache(redis_client=None, vtu_service=service)
-redisUrl = (
-    os.getenv("REDIS_CLOUD_URL")
-    if os.getenv("ENVIRONMENT", "local").strip() == "production"
-    else os.getenv("REDIS_URL")
-)
+redisUrl = os.getenv("REDIS_URL")
 
 # Lazy-init database and transaction store for API routes
 _db: Optional[Database] = None

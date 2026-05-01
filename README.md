@@ -25,8 +25,9 @@ Required:
 Optional:
 - `WHATSAPP_APP_SECRET`
 - `ENVIRONMENT` (`local` or `production`)
-- `REDIS_URL` (local, default: `redis://localhost:6379`)
-- `REDIS_CLOUD_URL` (production)
+- `REDIS_URL` (default: `redis://localhost:6379`). Required in production — the
+  webhook will refuse to start if Redis is unreachable when `ENVIRONMENT=production`,
+  because the spin-wheel CTA, idempotency locks, and active-token map all require it.
 - `VTU_LOCK_TTL_SECONDS` (default: `180`)
 - `VTU_RESULT_TTL_SECONDS` (default: `21600`)
 - `VTU_MAX_ATTEMPTS` (default: `3`)
