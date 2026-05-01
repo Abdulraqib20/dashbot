@@ -308,16 +308,42 @@ body {
   color: var(--text-1);
   line-height: 1.55;
 }
-.result-cta {
-  margin-top: 20px;
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--line);
-  font-size: 13px;
-  color: var(--text-1);
+.result-actions {
+  margin-top: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
-.result-cta strong { color: var(--accent); font-weight: 700; }
+.claim-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+  background: var(--accent);
+  color: #ffffff;
+  border: 1px solid var(--accent);
+  box-shadow: 0 6px 18px rgba(255, 45, 110, 0.35);
+}
+.claim-btn:hover { transform: translateY(-1px); box-shadow: 0 10px 24px rgba(255, 45, 110, 0.45); }
+.claim-btn:active { transform: translateY(0); }
+.claim-btn--secondary {
+  background: transparent;
+  color: var(--text-0);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+.claim-btn--secondary:hover {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
 
 #confettiCanvas {
   position: fixed;
@@ -391,8 +417,9 @@ body {
     <p class="result-sub" id="resultSub">
       Your DashBot raffle prize is locked in. Head back to WhatsApp to claim airtime or data.
     </p>
-    <div class="result-cta">
-      Reply on WhatsApp: <strong>airtime</strong> or <strong>data</strong>
+    <div class="result-actions">
+      <a id="claimAirtimeBtn" class="claim-btn" href="#" target="_blank" rel="noopener">Claim airtime on WhatsApp</a>
+      <a id="claimDataBtn" class="claim-btn claim-btn--secondary" href="#" target="_blank" rel="noopener">Claim data on WhatsApp</a>
     </div>
   </div>
 </div>
@@ -444,6 +471,8 @@ body {
   const resultAmount = $('resultAmount');
   const resultHeadline = $('resultHeadline');
   const resultSub = $('resultSub');
+  const claimAirtimeBtn = $('claimAirtimeBtn');
+  const claimDataBtn = $('claimDataBtn');
   const loadingScreen = $('loadingScreen');
   const errorScreen = $('errorScreen');
   const alreadySpunScreen = $('alreadySpunScreen');
@@ -454,6 +483,18 @@ body {
 
   let isSpinning = false;
   let token = '';
+  let botNumber = '';
+
+  const buildWaLink = (text) => {
+    const num = (botNumber || '').replace(/[^\d]/g, '');
+    const base = num ? `https://wa.me/${num}` : 'https://wa.me/';
+    return text ? `${base}?text=${encodeURIComponent(text)}` : base;
+  };
+
+  const wireClaimButtons = () => {
+    if (claimAirtimeBtn) claimAirtimeBtn.href = buildWaLink('airtime');
+    if (claimDataBtn) claimDataBtn.href = buildWaLink('data');
+  };
 
   const haptic = (pattern) => {
     if (navigator.vibrate) {
@@ -636,6 +677,8 @@ body {
     try {
       const res = await fetch(`/api/spin/${encodeURIComponent(token)}/status`);
       const data = await res.json().catch(() => ({}));
+      if (data && typeof data.bot_number === 'string') botNumber = data.bot_number;
+      wireClaimButtons();
       if (!res.ok || !data.valid) {
         if (data && data.already_spun) {
           showAlreadySpun(data.tier);
@@ -668,6 +711,10 @@ body {
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
+        if (err && typeof err.bot_number === 'string') {
+          botNumber = err.bot_number;
+          wireClaimButtons();
+        }
         if (res.status === 409) {
           showAlreadySpun(err.tier);
           return;
@@ -676,6 +723,10 @@ body {
       }
 
       const data = await res.json();
+      if (data && typeof data.bot_number === 'string') {
+        botNumber = data.bot_number;
+        wireClaimButtons();
+      }
       const tier = data.tier;
       let segIdx = data.segment_index;
       if (typeof segIdx !== 'number') {
@@ -688,7 +739,7 @@ body {
       spinToSegment(segIdx, () => {
         resultHeadline.textContent = tierMessage(tier);
         resultSub.textContent =
-          `Your prize is locked in. Reply to DashBot on WhatsApp with airtime or data to claim up to ₦${tier.toLocaleString()}.`;
+          `Your prize is locked in. Tap below to claim up to ₦${tier.toLocaleString()} on WhatsApp.`;
 
         setTimeout(() => {
           resultOverlay.classList.add('show');

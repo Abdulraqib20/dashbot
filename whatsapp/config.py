@@ -30,6 +30,9 @@ class WhatsAppConfig:
     APP_SECRET = os.getenv("WHATSAPP_APP_SECRET", "").strip()
     SPIN_WHEEL_FLOW_ID = os.getenv("WHATSAPP_SPIN_WHEEL_FLOW_ID", "").strip()
     DASHBOT_BASE_URL = os.getenv("DASHBOT_BASE_URL", "").strip()
+    # Bot's WhatsApp display number (E.164, no '+'), 2349014555427
+    # Used to render wa.me deep-links from the spin-wheel result page.
+    DASHBOT_WHATSAPP_NUMBER = os.getenv("DASHBOT_WHATSAPP_NUMBER", "").strip().lstrip("+")
 
     META_API_BASE_URL = f"https://graph.facebook.com/{API_VERSION}"
 

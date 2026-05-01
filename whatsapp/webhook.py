@@ -617,11 +617,17 @@ async def spin_status(token: str):
     raw = await redis_client.get(f"spin:{token}")
     data = _load_spin_token(raw)
 
+    bot_number = WhatsAppConfig.DASHBOT_WHATSAPP_NUMBER
+
     if data is None:
         # Token missing/expired — without a payload we cannot map to a user,
         # so we report it as invalid. A successful spin returns its tier
         # inline, so the client doesn't need this branch to render the win.
-        return JSONResponse({"valid": False, "already_spun": False})
+        return JSONResponse({
+            "valid": False,
+            "already_spun": False,
+            "bot_number": bot_number,
+        })
 
     wa_phone = data.get("wa_phone", "")
     user = await user_store.get_by_phone(wa_phone) if wa_phone else None
@@ -631,9 +637,14 @@ async def spin_status(token: str):
             "valid": False,
             "already_spun": True,
             "tier": user["reward_tier"],
+            "bot_number": bot_number,
         })
 
-    return JSONResponse({"valid": True, "already_spun": False})
+    return JSONResponse({
+        "valid": True,
+        "already_spun": False,
+        "bot_number": bot_number,
+    })
 
 
 @app.post("/api/spin/{token}")
@@ -684,6 +695,7 @@ async def spin_wheel(token: str):
                 "detail": "Already spun",
                 "tier": existing_tier,
                 "segment_index": _pick_segment_index(existing_tier),
+                "bot_number": WhatsAppConfig.DASHBOT_WHATSAPP_NUMBER,
             },
         )
 
@@ -724,6 +736,7 @@ async def spin_wheel(token: str):
     return JSONResponse({
         "tier": tier,
         "segment_index": _pick_segment_index(tier),
+        "bot_number": WhatsAppConfig.DASHBOT_WHATSAPP_NUMBER,
     })
 
 
@@ -832,6 +845,20 @@ async def process_incoming_message(message: dict[str, Any]) -> None:
                         message_type="interactive",
                     )
             return
+
+    # Emoji reactions on bot messages aren't a request — log/record but
+    # don't fire the "I only read text" fallback.
+    if message_type == "reaction":
+        reaction_emoji = str((message.get("reaction") or {}).get("emoji", "")).strip()
+        logger.info("✉️  USER [%s]: <reaction %s>", wa_phone, reaction_emoji or "?")
+        if session and message_store:
+            with suppress(Exception):
+                await message_store.record_inbound(
+                    session_id=session["id"], wa_phone=wa_phone,
+                    content=reaction_emoji, wa_message_id=message_id,
+                    message_type="reaction",
+                )
+        return
 
     if message_type != "text":
         logger.info("✉️  USER [%s]: <%s message>", wa_phone, message_type)
@@ -1398,6 +1425,32 @@ def _extract_claim_phone(text: str) -> Optional[str]:
     if not match:
         return None
     return normalize_phone_number(match.group(0))
+
+
+_OWN_NUMBER_PATTERN = re.compile(
+    r"\b(?:"
+    r"this\s+number|"
+    r"my\s+number|"
+    r"my\s+own\s+number|"
+    r"my\s+line|"
+    r"use\s+this|"
+    r"use\s+my|"
+    r"use\s+the\s+number|"
+    r"the\s+(?:number|one)\s+(?:that(?:'s|\s+is)|that)\s+(?:texting|messaging|chatting|writing)|"
+    r"number\s+(?:texting|messaging|chatting|writing)\s+you|"
+    r"send\s+to\s+(?:me|this)|"
+    r"send\s+it\s+to\s+me|"
+    r"to\s+me"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+def _user_means_own_number(text: str) -> bool:
+    """Detect intent to use the WhatsApp sender's own number for claim delivery."""
+    if not text:
+        return False
+    return bool(_OWN_NUMBER_PATTERN.search(text))
 
 
 def _extract_claim_network(text: str) -> Optional[str]:
@@ -2989,6 +3042,9 @@ async def handle_airtime_purchase(
         and isinstance(effective_purchase_context.get("phone"), str)
     ):
         phone = effective_purchase_context["phone"]
+    if not phone and _user_means_own_number(text) and sender_phone:
+        phone = sender_phone
+        logger.info("Inferred sender's own number for airtime claim from %s", sender_phone)
     if not phone:
         return MISSING_PHONE.format(
             amount=f"\u20a6{int(amount)}", network=parsed.network or "MTN", data="1GB"
@@ -3282,6 +3338,9 @@ async def handle_data_purchase(
         and isinstance(effective_purchase_context.get("phone"), str)
     ):
         phone = effective_purchase_context["phone"]
+    if not phone and _user_means_own_number(text) and sender_phone:
+        phone = sender_phone
+        logger.info("Inferred sender's own number for data claim from %s", sender_phone)
     if not phone:
         return MISSING_PHONE.format(
             amount="", network=parsed.network or "MTN", data=f"{target_mb}MB"
