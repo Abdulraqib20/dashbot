@@ -32,7 +32,11 @@ RENDER_SERVICE_DIR = REPO_ROOT / "render-service"
 RENDER_SCRIPT = RENDER_SERVICE_DIR / "render.mjs"
 
 NODE_BIN = os.environ.get("DASHBOT_NODE_BIN") or shutil.which("node") or "node"
-RENDER_TIMEOUT_SECONDS = float(os.environ.get("DASHBOT_RENDER_TIMEOUT", "10"))
+# Each render spawns a fresh `node` process which has to import satori + resvg
+# + load Inter fonts before drawing. On a small/shared-CPU VPS this can take
+# 10-20s on a cold spawn, so default to 30s. Override via DASHBOT_RENDER_TIMEOUT
+# if the box is faster (smaller value catches regressions sooner).
+RENDER_TIMEOUT_SECONDS = float(os.environ.get("DASHBOT_RENDER_TIMEOUT", "30"))
 
 
 class WinCardRenderError(RuntimeError):
@@ -121,7 +125,10 @@ async def render_win_card(
             proc.kill()
             await proc.wait()
         raise WinCardRenderError(
-            f"Win card renderer timed out after {RENDER_TIMEOUT_SECONDS}s"
+            f"Win card renderer timed out after {RENDER_TIMEOUT_SECONDS}s. "
+            "On slow/shared-CPU hosts the cold node spawn + satori + font "
+            "load can exceed this. Bump DASHBOT_RENDER_TIMEOUT (env var) "
+            "if needed."
         ) from exc
 
     if proc.returncode != 0:
