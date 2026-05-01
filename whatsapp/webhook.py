@@ -1495,6 +1495,85 @@ def _looks_like_reward_claim_details(text: str) -> bool:
     )
 
 
+# Short affirmative replies the user sends to confirm a pending action
+# we already proposed ("Take ₦50 MTN airtime to 2347025... instead?").
+# Kept narrow on purpose: only one-or-two-token affirmatives, no full
+# sentences. Anything richer should flow through the normal LLM intent
+# classifier so we don't accidentally hijack a real follow-up message.
+_AFFIRMATIVE_REPLY_PATTERN = re.compile(
+    r"^(?:yes|yeah|yep|yup|ya|yh|yhh|sure|ok|okay|kk|k|go|"
+    r"go\s+ahead|go\s+on|do\s+it|run\s+(?:it|am)|send\s+(?:it|am)|"
+    r"oya|oya\s+now|oya\s+go|oya\s+nau|oya\s+naw|abeg\s+run|"
+    r"abeg\s+go|sharp\s+sharp|proceed|continue)"
+    r"(?:\s*[!.?\u2019']*)?\s*$",
+    re.IGNORECASE,
+)
+
+
+def _is_short_affirmative(text: str) -> bool:
+    """Cheap deterministic check for ``yes``/``oya``/``go`` style replies."""
+    if not text:
+        return False
+    stripped = text.strip()
+    if not stripped or len(stripped) > 30:
+        return False
+    return bool(_AFFIRMATIVE_REPLY_PATTERN.match(stripped))
+
+
+_PLAN_INQUIRY_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\bwhat\s+(?:data\s+)?plans?\b"),
+    re.compile(r"\bwhat\s+(?:options?|sizes?|packages?|bundles?|offers?)\b"),
+    re.compile(r"\bwhich\s+(?:plans?|options?|sizes?|packages?|bundles?)\b"),
+    re.compile(r"\b(?:show|list|see|view)\s+(?:me\s+)?(?:the\s+)?(?:plans?|options?|sizes?|packages?|bundles?|menu)\b"),
+    re.compile(r"\bwhat\s+(?:can|do)\s+(?:i|you)\s+(?:get|have|offer|see|pick|choose)\b"),
+    re.compile(r"\bwhat\s+(?:do\s+)?you\s+(?:have|got|offer|sell)\b"),
+    re.compile(r"\bwhat'?s\s+(?:available|on\s+offer|on\s+the\s+menu)\b"),
+    re.compile(r"\b(?:any|the)\s+(?:options?|plans?|packages?)\s+(?:available|to\s+pick|to\s+choose)\b"),
+    re.compile(r"\bgive\s+me\s+(?:the\s+)?(?:plans?|options?|menu)\b"),
+)
+
+
+def _is_plan_inquiry_question(text: str) -> bool:
+    """User is asking the bot to enumerate plans / options / packages.
+
+    Catches the post-spin "what plans do you have", "show me the options",
+    "which packages can I get" pattern. Without this the data handler
+    just re-emits the canned "Which network?" prompt and looks deaf to
+    the question (Mum2 ₦300 transcript turn 18:21).
+    """
+    if not text:
+        return False
+    stripped = text.strip()
+    if not stripped or len(stripped) > 200:
+        return False
+    lowered = stripped.lower()
+    return any(p.search(lowered) for p in _PLAN_INQUIRY_PATTERNS)
+
+
+def _purchase_context_is_executable(ctx: Optional[dict[str, Any]]) -> bool:
+    """True when the saved purchase context has every field needed to fulfil.
+
+    For airtime: needs ``amount`` and ``phone``.
+    For data: needs (``plan_code`` or ``data_size_mb``) and ``phone``.
+
+    Used to safely route an affirmative reply (``oya``/``yes``) straight
+    into the purchase handler when we already proposed a concrete next
+    step (e.g. an airtime fallback after a data plan didn't fit the tier).
+    """
+    if not isinstance(ctx, dict):
+        return False
+    kind = ctx.get("kind")
+    phone = ctx.get("phone")
+    if not isinstance(phone, str) or not phone:
+        return False
+    if kind == "airtime":
+        amount = ctx.get("amount")
+        return isinstance(amount, (int, float)) and float(amount) >= 50
+    if kind == "data":
+        return bool(ctx.get("plan_code")) or bool(ctx.get("data_size_mb"))
+    return False
+
+
 def _looks_like_reward_product_selection(text: str) -> bool:
     """True when user picks airtime/data after money-prank copy."""
     lowered = text.lower()
@@ -2190,6 +2269,56 @@ def _meets_unlock_threshold(score: float, unlock_threshold: float) -> bool:
     return score + 1e-6 >= unlock_threshold
 
 
+# Maximum drop (in score units, 0..1) we allow between a user's best
+# recent pitch and a follow-up turn. Picked so a user who hits 0.70
+# can never be slapped below 0.60 by an off-attempt — keeps the gauge
+# moving forward visually while still requiring the user to deliver
+# a real unlock pitch.
+_ANTI_REGRESSION_MAX_DROP = 0.10
+
+# Lower bound on "best prior" before the floor activates. Below this
+# the user hasn't actually demonstrated capability yet, so a low
+# follow-up score is genuine signal rather than noise to suppress.
+_ANTI_REGRESSION_MIN_BASELINE = 0.55
+
+
+def _apply_anti_regression_floor(
+    raw_score: float,
+    prior_scores: list[float],
+    unlock_threshold: float,
+    sender_phone: str,
+) -> float:
+    """Soften per-message score regression once the user has shown signal.
+
+    The pitch scorer judges each message in isolation (no convo history),
+    so a thoughtful elaboration can score lower than the user's earlier
+    punchier one — e.g. the Mum2 transcript where a pithy 70% pitch was
+    followed by a longer, more earnest 40% one. From the user's seat
+    that reads as ``you punished me for adding detail``.
+
+    Rule: once any of the last few attempts cleared
+    ``_ANTI_REGRESSION_MIN_BASELINE``, no single follow-up turn may
+    fall more than ``_ANTI_REGRESSION_MAX_DROP`` below the user's best
+    recent score. Unlocks (raw_score already at or above the gate) are
+    never floored — we only smooth the path *up* to the gate.
+    """
+    if raw_score + 1e-6 >= unlock_threshold:
+        return raw_score
+    if not prior_scores:
+        return raw_score
+    best_prior = max(prior_scores)
+    if best_prior < _ANTI_REGRESSION_MIN_BASELINE:
+        return raw_score
+    floor = max(0.0, best_prior - _ANTI_REGRESSION_MAX_DROP)
+    if raw_score >= floor:
+        return raw_score
+    logger.info(
+        "Anti-regression floor for %s: raw=%.2f best_prior=%.2f -> floored=%.2f",
+        sender_phone, raw_score, best_prior, floor,
+    )
+    return round(floor, 2)
+
+
 async def handle_message(
     sender_phone: str,
     text: str,
@@ -2481,10 +2610,51 @@ async def handle_message(
             await _clear_money_request_context(sender_phone)
         parsed = _parse_reward_claim_details(text)
 
+    # Affirmative confirmation of a pending fully-resolved purchase.
+    # When we just proposed a concrete next step (e.g. "Take ₦50 MTN
+    # airtime to 2347... instead?") and the user replies with a short
+    # "yes"/"oya"/"go", route straight into the matching purchase
+    # handler regardless of how the LLM classified the affirmative.
+    # Without this the message often lands as off_topic/greeting and
+    # the bot loops back to "Send the network and phone number".
     if (
         reward_tier
-        and parsed.intent not in ("airtime_purchase", "data_purchase")
+        and _purchase_context_is_executable(purchase_context)
+        and _is_short_affirmative(text)
+        and parsed.intent not in ("airtime_purchase", "data_purchase", "money_request")
+    ):
+        ctx_kind = (purchase_context or {}).get("kind")
+        logger.info(
+            "Affirmative reply confirmed pending %s purchase for %s | %s",
+            ctx_kind, sender_phone, text[:40],
+        )
+        parsed = ParsedIntent(
+            intent="airtime_purchase" if ctx_kind == "airtime" else "data_purchase",
+            phone=None,
+            amount=None,
+            data_size_mb=None,
+            network=None,
+            confidence=0.95,
+            raw_response="deterministic_affirmative_continuation",
+        )
+
+    # Reward-size complaint catcher. Originally we only ran this when the
+    # intent was NOT a purchase, but the LLM routinely classifies "₦50 too
+    # small" as `data_purchase`/`airtime_purchase` whenever the
+    # conversation context is product-shaped. That made the bot look deaf
+    # — three identical "Which network?" prompts in a row to a user who
+    # was openly complaining about the prize size (Mum2 transcript).
+    # Now we always honour a detected upgrade ask UNLESS the same message
+    # carries concrete fulfillment details (a phone number or specific
+    # data plan size), which signals the user is actually moving forward
+    # despite the grumble.
+    purchase_followthrough = parsed.intent in ("airtime_purchase", "data_purchase") and (
+        bool(parsed.phone) or bool(parsed.data_size_mb)
+    )
+    if (
+        reward_tier
         and _is_reward_upgrade_request(text)
+        and not purchase_followthrough
     ):
         logger.info(
             "Reward upgrade ask overrode %s intent for %s | %s",
@@ -2718,8 +2888,20 @@ async def handle_worker_tribute(
     config = await config_store.get_config()
     unlock_threshold = float(config.get("reward_unlock_threshold", 0.85))
 
+    # Pull prior attempts BEFORE recording this turn so the
+    # anti-regression floor compares against the user's established
+    # baseline (without leaking the just-scored value into the floor).
+    prior_attempts = await wish_store.get_attempts(user_id, limit=3)
+    prior_scores = [float(a.get("score", 0)) for a in prior_attempts]
+
     wish_result = await intent_classifier.score_spin_pitch(wish_text)
-    score = wish_result.score
+    raw_score = wish_result.score
+    score = _apply_anti_regression_floor(
+        raw_score=raw_score,
+        prior_scores=prior_scores,
+        unlock_threshold=unlock_threshold,
+        sender_phone=sender_phone,
+    )
     passed = _meets_unlock_threshold(score, unlock_threshold)
 
     await wish_store.record_tribute(
@@ -2733,8 +2915,8 @@ async def handle_worker_tribute(
     )
 
     logger.info(
-        "Spin pitch scored: %.2f (gate=%.2f, unlocked=%s) for user %s | feedback=%s",
-        score, unlock_threshold, passed, sender_phone,
+        "Spin pitch scored: %.2f (raw=%.2f, gate=%.2f, unlocked=%s) for user %s | feedback=%s",
+        score, raw_score, unlock_threshold, passed, sender_phone,
         wish_result.feedback[:80] if wish_result.feedback else "",
     )
 
@@ -3304,10 +3486,51 @@ async def handle_data_purchase(
                         f"Tell me which size! 😏"
                     )
                 if reward_tier and plans:
+                    # No data plan fits the tier — pivot the user toward
+                    # an airtime claim. Save an airtime fallback context
+                    # so a follow-up like "oya"/"yes go" continues the
+                    # claim instead of looping back to "send the network
+                    # and phone". Carry forward the inferred sender phone
+                    # if the user already said "use this number" (in this
+                    # turn or a prior one cached on the data context).
+                    fallback_phone: Optional[str] = None
+                    ctx_phone = (
+                        effective_purchase_context.get("phone")
+                        if effective_purchase_context else None
+                    )
+                    if isinstance(ctx_phone, str) and ctx_phone:
+                        fallback_phone = ctx_phone
+                    elif _user_means_own_number(text) and sender_phone:
+                        fallback_phone = sender_phone
+                        logger.info(
+                            "Inferred sender's own number for airtime fallback from %s",
+                            sender_phone,
+                        )
+
+                    fallback_ctx: dict[str, Any] = {
+                        "kind": "airtime",
+                        "amount": float(reward_tier),
+                        "network": network,
+                        "saved_at": datetime.utcnow().isoformat(),
+                    }
+                    if fallback_phone:
+                        fallback_ctx["phone"] = fallback_phone
+                    await _save_purchase_context(sender_phone, fallback_ctx)
+
+                    target_line = (
+                        f" to *{fallback_phone}*"
+                        if fallback_phone else ""
+                    )
+                    confirm_hint = (
+                        "Reply *yes* / *go* and I'll run it." if fallback_phone
+                        else "Reply *yes* and drop the phone number."
+                    )
                     return (
                         f"No {network.upper()} data plan currently fits your "
                         f"*\u20a6{reward_tier:,}* reward.\n\n"
-                        f"Take *\u20a6{reward_tier:,} airtime* instead and enjoy am 😎"
+                        f"Take *\u20a6{reward_tier:,} {network.upper()} airtime*"
+                        f"{target_line} instead? 😎\n"
+                        f"{confirm_hint}"
                     )
             except Exception:
                 pass
@@ -3319,9 +3542,27 @@ async def handle_data_purchase(
                     "saved_at": datetime.utcnow().isoformat(),
                 },
             )
+            # The user is asking what plans exist (e.g. "what plans do
+            # you have", "show me the options"). Acknowledge the
+            # question instead of re-emitting the canned "Which
+            # network?" — plans are network-specific so we still need
+            # the network, but at least admit we heard them.
+            if _is_plan_inquiry_question(text):
+                return (
+                    f"Plans differ by network sha 😏\n\n"
+                    f"Pick *MTN*, *Glo*, *Airtel*, or *9mobile* and "
+                    f"I'll list the data plans that fit your "
+                    f"*\u20a6{reward_tier:,}* tier."
+                )
             return (
                 f"You won *\u20a6{reward_tier:,} data*! 🎉\n\n"
                 "Which network? *MTN*, *Glo*, *Airtel*, or *9mobile*?"
+            )
+        if _is_plan_inquiry_question(text):
+            return (
+                "Plans differ by network sha 😏\n\n"
+                "Pick *MTN*, *Glo*, *Airtel*, or *9mobile* and I'll "
+                "list what's available."
             )
         return (
             "Which network do you want data for?\n\n"
