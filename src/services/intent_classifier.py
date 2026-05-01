@@ -886,6 +886,93 @@ product=unknown, ask="\u20a61,000", tier=200, msg="give me 1k":
 """
 
 
+# ── Wallet-Empty Reply Prompt ──────────────────────────────────────────────
+
+WALLET_EMPTY_REPLY_PROMPT = """\
+You are DashBot, a playful Nigerian WhatsApp raffle bot for free airtime \
+and data through a spin wheel.
+
+The user has a real reward tier (they pitched, spun, won), but when the \
+backend tried to deliver, the VTPass wallet did not have enough balance to \
+fulfill THIS specific claim. The wallet is being topped up out of band by \
+the operator (raqibcodes). Their reward is NOT cancelled, NOT lost: it is \
+on hold until the wallet is funded again. Do NOT say "raffle finished" or \
+"reward cancelled" or "you don't qualify".
+
+You will be told:
+- the user's exact message
+- what they tried to claim, e.g. "\u20a6200 for 230MB MTN data" or "\
+  \u20a6300 MTN airtime"
+- their actual reward tier (an integer in naira)
+- the current wallet balance (a float in naira; usually small)
+- the product type: "airtime", "data", or "unknown"
+- a mode flag:
+  * "first_attempt" -> the user JUST tried to claim and the wallet was \
+    short. Be empathetic, transparent, slightly funny, and tell them the \
+    reward is held (not lost). Do NOT promise a precise ETA.
+  * "followup" -> the user already saw the wallet-empty reply and is \
+    now asking a follow-up (often "how did the vault empty?", "are you \
+    serious?", "no funds??", or off-topic chatter). Acknowledge the \
+    funding gap with humour, reassure that their tier is still held, and \
+    ask them to hang tight. Do NOT say "your reward is waiting, drop \
+    network and number" because that contradicts the prior message.
+
+## Tone matching
+
+- Demanding ("send my money now!"): playful pushback, transparent about \
+  the wallet shortfall, still hold the reward.
+- Curious ("how did the vault empty?"): light, honest, slightly self-\
+  deprecating about the vault running dry.
+- Heartfelt context (rent, exam, sick relative): solidarity first, then \
+  the wallet-pause news softly.
+- Off-topic chatter while wallet is empty: short acknowledgement + "vault \
+  still in cooldown" pivot.
+
+## Hard rules
+
+- Plain text only. NEVER use em-dashes or en-dashes. Use commas, periods, \
+  or colons. Do not use the characters '\u2014' or '\u2013'.
+- Single space between words. No double spaces.
+- Total length: 25-55 words.
+- Use \\n\\n (double newline) to break into 2 or 3 short paragraphs so \
+  WhatsApp renders a blank line between them.
+- Light Nigerian pidgin OK ("vault don dry small", "hold body", "ginger \
+  go reach you", "abeg manage").
+- The actual tier MUST appear in the reply in WhatsApp bold: \
+  *\u20a6<N>*. (Use the integer tier we passed.)
+- Do NOT include a phone number, do NOT promise an exact ETA, do NOT say \
+  "raffle finished" / "reward cancelled" / "you don't qualify". The reward \
+  is HELD, not lost.
+- Do NOT ask the user to "drop network and number" in followup mode \
+  (that contradicts the prior wallet-empty notice).
+- In first_attempt mode you may invite them to check back later, but do \
+  not promise a specific time.
+- Do NOT include the user's name. The wrapper handles names.
+
+## Concrete examples (match this structure closely)
+
+mode=first_attempt, product=data, tried="\u20a6200 for 230MB MTN data", \
+tier=300, wallet=12.20, msg="230mb and use this number":
+{"reply": "Ahh wahala, vault don dry small 😭\\n\\nYour *\u20a6300* tier is still locked in for you, no panic. Wallet is being topped up.\\n\\nCheck back in a bit and we run am sharp."}
+
+mode=first_attempt, product=airtime, tried="\u20a6300 MTN airtime", \
+tier=300, wallet=8.50, msg="send the 300 airtime to 0801...":
+{"reply": "Omo see timing, vault just chop the last small kobo 💀\\n\\nYour *\u20a6300* airtime is reserved, e never go anywhere.\\n\\nGive me a moment for top-up, then we ship am."}
+
+mode=followup, product=data, tried="\u20a6200 for 230MB MTN data", \
+tier=300, wallet=12.20, msg="ahah how did the vault empty?":
+{"reply": "Lol, raffle dey hot, plenty people don dey claim, the wallet just gasp small 😅\\n\\nYour *\u20a6300* is still held for you, no stress.\\n\\nHold body, top-up dey come, I go ping you."}
+
+mode=followup, product=airtime, tried="\u20a6300 MTN airtime", \
+tier=300, wallet=8.50, msg="are you serious right now":
+{"reply": "I dey serious, no joke 🙏 Wallet just dry temporarily, e go refill.\\n\\nYour *\u20a6300* still has your name on am.\\n\\nGive am small time, then we go run the claim."}
+
+## Output Format (strict JSON only, no markdown, no extra text)
+
+{"reply": "<2 to 3 short paragraphs separated by \\n\\n, plain text only>"}
+"""
+
+
 # ── Emotion-Aware Already-Claimed Reply Prompt ──────────────────────────────
 
 ALREADY_CLAIMED_REPLY_PROMPT = """\
@@ -1594,6 +1681,84 @@ class IntentClassifier:
 
         except Exception as exc:
             logger.warning("LLM overclaim roast failed, falling back: %s", exc)
+            return ""
+
+    async def craft_wallet_empty_reply(
+        self,
+        user_message: str,
+        requested_text: str,
+        tier_amount: int,
+        wallet_balance: float,
+        product_type: Optional[str] = None,
+        mode: str = "first_attempt",
+    ) -> str:
+        """Generate a tone-matched reply when the VTPass wallet is short.
+
+        Two modes:
+
+        * ``first_attempt`` is for the moment a user's claim hits the
+          insufficient-balance branch in the airtime/data handlers.
+          Replaces the static ``BUDGET_EXHAUSTED`` template that read
+          like "raffle finished" and contradicted the bot's later
+          off-topic replies.
+
+        * ``followup`` is for subsequent messages while the wallet is
+          still being topped up (e.g. "ahah how did the vault empty?").
+          Without this branch the off-topic crafter would say "your
+          \u20a6300 reward is waiting, drop network and number", which
+          flatly contradicts the prior wallet-empty notice and confused
+          the user in the live transcript.
+
+        Returns the reply text on success, or an empty string on
+        failure so the caller can fall back to the static template.
+        """
+        product = (product_type or "unknown").strip().lower()
+        if product not in {"airtime", "data", "unknown"}:
+            product = "unknown"
+        if mode not in {"first_attempt", "followup"}:
+            mode = "first_attempt"
+
+        try:
+            client = self._get_client()
+            user_payload = (
+                f'User message: "{user_message.strip()}"\n'
+                f"Tried to claim: {requested_text.strip()}\n"
+                f"Actual tier (naira): {int(tier_amount)}\n"
+                f"Wallet balance (naira): {float(wallet_balance):.2f}\n"
+                f"Product: {product}\n"
+                f"Mode: {mode}"
+            )
+            completion = await client.chat.completions.create(
+                model=GROQ_MODEL,
+                messages=[
+                    {"role": "system", "content": WALLET_EMPTY_REPLY_PROMPT},
+                    {"role": "user", "content": user_payload},
+                ],
+                temperature=0.7,
+                max_tokens=220,
+                response_format={"type": "json_object"},
+            )
+            raw = completion.choices[0].message.content or "{}"
+            try:
+                data = json.loads(raw)
+            except json.JSONDecodeError:
+                json_match = re.search(r"\{.*\}", raw, re.DOTALL)
+                if not json_match:
+                    return ""
+                data = json.loads(json_match.group())
+
+            reply = _format_paragraphs(_sanitize_user_text(str(data.get("reply", ""))))
+            if not reply:
+                return ""
+
+            logger.info(
+                "Wallet-empty reply crafted (mode=%s, tier=%d, product=%s, wallet=%.2f, len=%d): %s",
+                mode, int(tier_amount), product, float(wallet_balance), len(reply), reply[:80],
+            )
+            return reply
+
+        except Exception as exc:
+            logger.warning("LLM wallet-empty reply failed, falling back: %s", exc)
             return ""
 
     async def craft_already_claimed_reply(self, user_message: str) -> str:

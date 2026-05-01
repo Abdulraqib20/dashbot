@@ -1073,6 +1073,7 @@ GENERIC_DEFENSE_RESPONSE = (
 CONVO_TTL = 600  # 10 minutes
 PURCHASE_CONTEXT_TTL = 1800  # 30 minutes
 MONEY_REQUEST_CONTEXT_TTL = 300  # 5 minutes
+WALLET_EMPTY_CONTEXT_TTL = 3600  # 1 hour — covers the typical top-up window
 MONEY_REQUEST_ROASTED_CONTEXT_TTL = 1800  # 30 minutes
 
 async def _get_convo_context(wa_phone: str) -> list[dict[str, str]]:
@@ -1175,6 +1176,41 @@ async def _clear_money_request_context(wa_phone: str) -> None:
         pass
 
 
+async def _get_wallet_empty_context(wa_phone: str) -> dict[str, Any]:
+    """Recent wallet-shortfall snapshot (kind, amount, wallet, tier, saved_at)."""
+    if not redis_client:
+        return {}
+    try:
+        key = f"wallet_empty:{wa_phone}"
+        raw = await redis_client.get(key)
+        if raw:
+            data = json.loads(raw)
+            if isinstance(data, dict):
+                return data
+    except Exception:
+        pass
+    return {}
+
+
+async def _save_wallet_empty_context(wa_phone: str, payload: dict[str, Any]) -> None:
+    if not redis_client:
+        return
+    try:
+        key = f"wallet_empty:{wa_phone}"
+        await redis_client.set(key, json.dumps(payload), ex=WALLET_EMPTY_CONTEXT_TTL)
+    except Exception:
+        pass
+
+
+async def _clear_wallet_empty_context(wa_phone: str) -> None:
+    if not redis_client:
+        return
+    try:
+        await redis_client.delete(f"wallet_empty:{wa_phone}")
+    except Exception:
+        pass
+
+
 async def _clear_user_session_context(wa_phone: str) -> None:
     if not redis_client:
         return
@@ -1183,6 +1219,7 @@ async def _clear_user_session_context(wa_phone: str) -> None:
             f"purchase_ctx:{wa_phone}",
             f"money_req:{wa_phone}",
             f"convo:{wa_phone}",
+            f"wallet_empty:{wa_phone}",
         )
 
 
@@ -1960,6 +1997,73 @@ async def _craft_overclaim_or_static(
         requested_item=requested_item,
         product_type=product_type,
     )
+
+
+async def _craft_wallet_empty_or_static(
+    *,
+    sender_phone: str,
+    user_message: str,
+    requested_amount: float,
+    tier_amount: int,
+    wallet_balance: float,
+    product_type: Optional[str],
+    mode: str = "first_attempt",
+    requested_item: Optional[str] = None,
+    persist_context: bool = True,
+) -> str:
+    """Tone-match the wallet-empty notice + persist context for follow-ups.
+
+    Replaces the static ``BUDGET_EXHAUSTED`` lines in the airtime/data
+    handlers. The LLM crafter reads the user's actual message and the
+    claim shape, so the reply lands like the rest of the bot's
+    persona (overclaim roast / off-topic crafter) instead of the old
+    "Money don burn finish. Raffle don finish." template that read
+    like the giveaway was cancelled.
+
+    When ``persist_context`` is true (the default for first attempts)
+    we also stash a Redis snapshot so subsequent off-topic chatter
+    can be routed back through this crafter in ``followup`` mode and
+    avoid the contradiction the live transcript surfaced (the bot
+    saying "vault don empty" then 30 seconds later "your reward is
+    waiting, drop network and number").
+    """
+    if requested_item:
+        requested_text = requested_item
+    elif product_type == "airtime":
+        requested_text = f"\u20a6{requested_amount:,.0f} airtime"
+    elif product_type == "data":
+        requested_text = f"\u20a6{requested_amount:,.0f} data"
+    else:
+        requested_text = f"\u20a6{requested_amount:,.0f}"
+
+    if persist_context and sender_phone:
+        with suppress(Exception):
+            await _save_wallet_empty_context(
+                sender_phone,
+                {
+                    "kind": product_type,
+                    "amount": float(requested_amount),
+                    "requested_text": requested_text,
+                    "tier": int(tier_amount),
+                    "wallet_balance": float(wallet_balance),
+                    "saved_at": datetime.utcnow().isoformat(),
+                },
+            )
+
+    if intent_classifier is not None:
+        with suppress(Exception):
+            llm_reply = await intent_classifier.craft_wallet_empty_reply(
+                user_message,
+                requested_text=requested_text,
+                tier_amount=int(tier_amount),
+                wallet_balance=float(wallet_balance),
+                product_type=product_type,
+                mode=mode,
+            )
+            if isinstance(llm_reply, str) and llm_reply.strip():
+                return llm_reply
+
+    return BUDGET_EXHAUSTED
 
 
 async def _craft_qualified_repitch_or_static(
@@ -2776,6 +2880,31 @@ async def handle_message(
         await _clear_money_request_context(sender_phone)
 
     if parsed.intent == "off_topic":
+        # If the user just hit a wallet shortfall on their claim, route
+        # follow-up off-topic chatter through the wallet-empty crafter
+        # in `followup` mode. Without this, the off-topic crafter would
+        # cheerfully say "your ₦300 reward is waiting, drop network and
+        # number", which directly contradicts the wallet-empty reply we
+        # just sent (live transcript: "ahah how did the vault empty?"
+        # → bot replies "your ₦300 reward is waiting"). The crafter
+        # acknowledges the funding gap and reassures the tier is held.
+        wallet_empty_ctx = await _get_wallet_empty_context(sender_phone)
+        if wallet_empty_ctx and reward_tier:
+            with suppress(Exception):
+                followup_reply = await _craft_wallet_empty_or_static(
+                    sender_phone=sender_phone,
+                    user_message=text,
+                    requested_amount=float(wallet_empty_ctx.get("amount", reward_tier)),
+                    tier_amount=int(wallet_empty_ctx.get("tier", reward_tier)),
+                    wallet_balance=float(wallet_empty_ctx.get("wallet_balance", 0.0)),
+                    product_type=wallet_empty_ctx.get("kind"),
+                    mode="followup",
+                    requested_item=wallet_empty_ctx.get("requested_text"),
+                    persist_context=False,
+                )
+                if isinstance(followup_reply, str) and followup_reply.strip():
+                    return followup_reply
+
         # Tone-match the off-topic reply to whatever the user actually said
         # (gym update, "are you real", post-prank vexing, sweet message,
         # abusive line, etc.) instead of always firing the same fixed
@@ -3273,7 +3402,15 @@ async def handle_airtime_purchase(
         if wallet_balance < amount:
             with suppress(Exception):
                 await user_store.release_gift_claim(user_id)
-            return BUDGET_EXHAUSTED
+            return await _craft_wallet_empty_or_static(
+                sender_phone=sender_phone,
+                user_message=text,
+                requested_amount=float(amount),
+                tier_amount=int(reward_tier or amount),
+                wallet_balance=float(wallet_balance),
+                product_type="airtime",
+                mode="first_attempt",
+            )
     except Exception:
         logger.exception("VTPass balance check failed for user %s", sender_phone)
         with suppress(Exception):
@@ -3321,6 +3458,8 @@ async def handle_airtime_purchase(
                 await user_store.finalize_gift_claim(user_id)
             with suppress(Exception):
                 await _clear_purchase_context(sender_phone)
+            with suppress(Exception):
+                await _clear_wallet_empty_context(sender_phone)
             return (
                 f"This airtime was already sent! ✅\n"
                 f"\u20a6{amount:,.0f} {network.upper()} to {delivery_phone}"
@@ -3332,6 +3471,8 @@ async def handle_airtime_purchase(
             await user_store.finalize_gift_claim(user_id)
         with suppress(Exception):
             await _clear_purchase_context(sender_phone)
+        with suppress(Exception):
+            await _clear_wallet_empty_context(sender_phone)
 
         await _send_win_card_image(
             sender_phone=sender_phone,
@@ -3708,7 +3849,21 @@ async def handle_data_purchase(
         if wallet_balance < selected.amount:
             with suppress(Exception):
                 await user_store.release_gift_claim(user_id)
-            return BUDGET_EXHAUSTED
+            requested_item = (
+                f"\u20a6{selected.amount:,.0f} for {selected.label} {network.upper()} data"
+                if getattr(selected, "label", None)
+                else None
+            )
+            return await _craft_wallet_empty_or_static(
+                sender_phone=sender_phone,
+                user_message=text,
+                requested_amount=float(selected.amount),
+                tier_amount=int(reward_tier or selected.amount),
+                wallet_balance=float(wallet_balance),
+                product_type="data",
+                mode="first_attempt",
+                requested_item=requested_item,
+            )
     except Exception:
         logger.exception("VTPass balance check failed for user %s", sender_phone)
         with suppress(Exception):
@@ -3761,6 +3916,8 @@ async def handle_data_purchase(
                 await user_store.finalize_gift_claim(user_id)
             with suppress(Exception):
                 await _clear_purchase_context(sender_phone)
+            with suppress(Exception):
+                await _clear_wallet_empty_context(sender_phone)
             return (
                 f"This data was already sent! ✅\n"
                 f"{selected.label} {network.upper()} to {delivery_phone}"
@@ -3772,6 +3929,8 @@ async def handle_data_purchase(
             await user_store.finalize_gift_claim(user_id)
         with suppress(Exception):
             await _clear_purchase_context(sender_phone)
+        with suppress(Exception):
+            await _clear_wallet_empty_context(sender_phone)
 
         data_label = (
             selected.data_amount_display
