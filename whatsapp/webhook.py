@@ -2330,7 +2330,7 @@ def _should_unlock_on_consistent_near_miss(
 ) -> bool:
     """Soft-unlock for users who haven't quite hit the gate but are clearly engaged.
 
-    Two paths to mercy:
+    Three paths to mercy:
 
     1. **Consistency at 3+ attempts**: the original rule. Recent three pitches
        average \u2265 0.66 with no single weak attempt (min \u2265 0.60). Catches
@@ -2344,6 +2344,20 @@ def _should_unlock_on_consistent_near_miss(
        at least one of the last three attempts is also substantive (\u2265 0.70).
        This rules out trolls (who can't sustain a 70%+ pitch by accident)
        while rewarding users who clearly tried, missed early, and recovered.
+
+    3. **Exhaustion at 4+ attempts**: the recent-three window can lose a
+       user's only strong pitch if they peaked early (e.g. Mum2 hit 0.73 on
+       attempt 2, then slid into the 60s for five turns and never recovered;
+       by attempt 4 the 0.73 is at risk of being out of the recent-three
+       window because paths 1 and 2 both demand current \u2265 0.70 even though
+       the user is clearly engaged). After 4 attempts, drop the
+       "current pitch \u2265 0.70" requirement and look at a 4-attempt window:
+       unlock if the user's best pitch in that window is \u2265 0.70 *and* the
+       window-average is \u2265 0.55. The window-average gate blocks the
+       obvious abuse vector (one lucky 0.70 then spam three throwaway
+       0.30s \u2192 average = 0.40, blocked). 4 rounds of typed pitches is
+       enough friction to weed out trolls without exhausting real users
+       who would otherwise drop off.
     """
     if _meets_unlock_threshold(score, unlock_threshold):
         return False
@@ -2364,8 +2378,15 @@ def _should_unlock_on_consistent_near_miss(
         and score >= near_miss_floor
         and max(recent_three) >= near_miss_floor
     )
+    exhaustion_window = recent_scores[:4]
+    exhaustion_path = (
+        attempt_count >= 4
+        and len(exhaustion_window) >= 4
+        and max(exhaustion_window) >= near_miss_floor
+        and (sum(exhaustion_window) / len(exhaustion_window)) >= 0.55
+    )
 
-    return consistency_path or persistence_path
+    return consistency_path or persistence_path or exhaustion_path
 
 
 def _meets_unlock_threshold(score: float, unlock_threshold: float) -> bool:
@@ -3050,7 +3071,10 @@ async def handle_worker_tribute(
     )
 
     attempt_count = await wish_store.count_attempts(user_id)
-    recent_attempts = await wish_store.get_attempts(user_id, limit=3)
+    # Limit=4 feeds the exhaustion-path mercy unlock (a 4-attempt window).
+    # Existing consistency/persistence paths still slice [:3] internally,
+    # so they're unaffected by the widening from the original 3.
+    recent_attempts = await wish_store.get_attempts(user_id, limit=4)
     recent_scores = [float(a.get("score", 0)) for a in recent_attempts]
 
     consistent_near_miss_unlock = _should_unlock_on_consistent_near_miss(
